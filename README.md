@@ -67,6 +67,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/sw.js` | Keeps the app and the screenshot reader for offline use |
 | `src/offline.ts` | Checks what's already on the device |
 | `src/store.ts` | Saves to `localStorage` |
+| `src/tabs.ts` | Takes in what another open tab changed |
 | `src/pickers.ts` | The time, date and preference fields |
 | `src/motion.ts` | Softens changes on screen |
 | `src/text.ts` | Every text on screen, in English and Hebrew |

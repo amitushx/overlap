@@ -4,12 +4,13 @@ import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans,
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
-import { redrawAnswer, redrawDay } from './motion.ts'
+import { redrawAnswer, redrawDay, redrawNote } from './motion.ts'
 import { keepOffline, readerKept } from './offline.ts'
 import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
-import { clock, fromDay, isoToDay, makeShift, typedTime, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
-import { clear, emptyPerson, emptyState, load, MAX_PEOPLE, save, type Shot } from './store.ts'
+import { clock, endsNextDay, fromDay, isoToDay, LONG_SHIFT, makeShift, typedTime, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
+import { changedElsewhere, clear, emptyPerson, emptyState, KEY, load, MAX_PEOPLE, save, type Person, type Shot } from './store.ts'
+import { follow, mergeRows, type Row } from './tabs.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
 import { languageNames, otherLanguage, pickLanguage, texts } from './text.ts'
 import { calendarTexts } from './zip.ts'
@@ -19,7 +20,7 @@ type Who = number
 
 /** The list of people being edited, before it is saved. */
 interface Setup {
-  rows: { name: string; from?: Who }[]
+  rows: Row[]
   message: string
 }
 
@@ -39,6 +40,8 @@ interface Draft {
   message: string
   /** A screenshot that gave nothing. No week is shown, since its days would look free. */
   failed: { file: Blob; retry: boolean } | null
+  /** The saved weeks being edited were changed in another tab. */
+  clash: boolean
   /** `contents` when it opened, to tell whether closing would lose anything. */
   start: string
 }
@@ -55,12 +58,16 @@ let language = state.language ?? pickLanguage(navigator.languages)
 let t = texts[language]
 let draft: Draft | null = null
 /** Names come before schedules, so a new visitor starts here. */
-let setup: Setup | null = state.people.every((p) => !p.name && !p.weeks.length) ? openSetup() : null
+let setup: Setup | null = isBlank() ? openSetup() : null
 /** Days opened in the week view to show each person. */
 const openDays = new Set<Day>()
 let notice = ''
 /** A day in the week on screen. */
 let viewing: Day = today()
+
+function isBlank(): boolean {
+  return state.people.every((p) => !p.name && !p.weeks.length)
+}
 
 // ---- Text helpers ----
 
@@ -159,13 +166,20 @@ function pages(): { starts: Day[]; index: number } {
   return { starts, index: indexFor(starts.map((s) => s + WEEK_DAYS), viewing) }
 }
 
+/** The main screen as it was last drawn. */
+let drawn = ''
+
 function render(): void {
   if (setup) return renderSetup(setup)
+  app.innerHTML = drawn = mainScreen()
+}
+
+function mainScreen(): string {
   const { starts, index } = pages()
   const page = starts[index]
   const ready = page !== undefined && state.people.every((p) => p.weeks.length)
   const { answer, week } = ready ? results(page) : { answer: intro(), week: '' }
-  app.innerHTML = `
+  return `
     ${header()}
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}
     ${ready ? weekNav('page', starts.map((s) => weekLabel(s)), index) : ''}
@@ -381,6 +395,7 @@ function savePeople(s: Setup): void {
   const problem = rows.length < 2 ? t.needTwo
     : names.includes('') ? t.needName
     : new Set(names).size < names.length ? t.sameName
+    : rows.length > MAX_PEOPLE ? t.upTo(MAX_PEOPLE)
     : ''
   if (problem) {
     s.message = problem
@@ -491,7 +506,7 @@ async function readCalendar(who: Who, file: Blob): Promise<void> {
 
 function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, day: Day): Draft {
   const { weeks, shots, adding } = structuredClone(source)
-  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, reading: null, message: '', failed: null, start: '' }
+  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, reading: null, message: '', failed: null, clash: false, start: '' }
   draft.start = contents(draft)
   renderSheet()
   if (!sheet.open) sheet.showModal()
@@ -682,6 +697,7 @@ function renderSheet(): void {
       <progress max="1" value="${d.reading}"></progress></div>`
   } else {
     body = `
+      ${d.clash ? `<p class="notice" role="alert">${t.changedElsewhere}</p>` : ''}
       ${d.message ? `<p class="notice">${esc(d.message)}</p>` : ''}
       ${names.length ? namePicker(d, names, shot!.picked) : ''}
       ${needsName ? '' : `${replaced.length ? modePicker(d, replaced) : ''}
@@ -734,6 +750,13 @@ function namePicker(d: Draft, names: string[], picked: string[]): string {
     .join('')}</fieldset>`
 }
 
+/** Says when a shift runs into the next day, since a wrong hour can make it nearly a day long. */
+function overnight(shift: Shift): string {
+  if (!endsNextDay(shift)) return ''
+  const length = shift.end - shift.start
+  return length > LONG_SHIFT ? `<span class="notice">${alertIcon}${t.veryLong(t.duration(length))}</span>` : t.nextDay
+}
+
 function dayList(d: Draft): string {
   const { shifts } = d.week
   const kept = keptShifts(d, [d.week])
@@ -744,7 +767,8 @@ function dayList(d: Draft): string {
         : [
             `${kept.length ? `<span class="tag new">${t.isNew}</span>` : ''}<div class="shift">${timeField(s.start, `data-index="${index}" data-edge="start" aria-label="${t.startOf(longDay(day))}"`)}
             <span>${t.to}</span>${timeField(s.end, `data-index="${index}" data-edge="end" aria-label="${t.endOf(longDay(day))}"`)}
-            <button class="quiet" data-act="remove" data-index="${index}" aria-label="${t.removeShift(longDay(day), clock(s.start))}">${t.remove}</button></div>`,
+            <button class="quiet" data-act="remove" data-index="${index}" aria-label="${t.removeShift(longDay(day), clock(s.start))}">${t.remove}</button>
+            <div class="overnight" role="status">${overnight(s)}</div></div>`,
           ],
     )
     const already = kept.filter((k) => k.day === day).map((k) => `<p class="kept">${t.range(clock(k.start), clock(k.end))} <small>${t.alreadyThere}</small></p>`)
@@ -764,6 +788,95 @@ function dayList(d: Draft): string {
       ${rows.join('') || (unread ? '' : `<p class="off">${stillUnread ? t.stillMissing : t.freeDay}</p>`)}
       ${unread ? settleRow : ''}</li>`
   }).join('')}</ul>`
+}
+
+// ---- Keeping up ----
+
+const answerBox = () => app.querySelector<HTMLElement>('.columns > div')
+
+/** The day it was when the page last looked. */
+let lastDay = today()
+
+/** Draws the answer again once time has passed it by, for a page that stays open. */
+function refresh(): void {
+  // Not under someone's hands: it tries again within a minute.
+  if (setup || sheet.open || question.open || app.querySelector('.popup')) return
+  const day = today()
+  if (day !== lastDay) {
+    const { starts, index } = pages()
+    // Someone looking at another week stays there.
+    if (index === indexFor(starts.map((s) => s + WEEK_DAYS), lastDay)) viewing = day
+    lastDay = day
+  }
+  if (mainScreen() !== drawn) redrawInPlace()
+}
+
+/** Draws the main screen again without moving the focus. */
+function redrawInPlace(): void {
+  const focused = app.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
+  const key = focused && JSON.stringify(focused.dataset)
+  redrawAnswer(answerBox, () => null, render)
+  if (focused) [...app.querySelectorAll<HTMLElement>(focused.tagName)].find((e) => JSON.stringify(e.dataset) === key)?.focus({ preventScroll: true })
+}
+
+/**
+ * Takes in what another tab saved, so that saving here doesn't undo it. What is being edited stays open.
+ * Returns whether there was anything.
+ */
+function sync(): boolean {
+  if (!changedElsewhere()) return false
+  const before = state.people
+  const wasBlank = isBlank()
+  const untouched = setup && JSON.stringify(setup.rows) === JSON.stringify(openSetup().rows)
+  delete state.language
+  Object.assign(state, load())
+  const places = follow(before, state.people)
+  language = state.language ?? pickLanguage(navigator.languages)
+  applyLanguage()
+  notice = ''
+  uploadFor = places[uploadFor] ?? -1
+  closePicker()
+  // It may be about something that is gone, so nothing is deleted or discarded.
+  if (question.open) question.close()
+  answer?.(false)
+  answer = null
+
+  if (draft) syncDraft(draft, before, places)
+  else if (sheet.open && places.some((to, who) => to !== who)) sheet.close()
+
+  if (!setup) setup = isBlank() ? { ...openSetup(), message: notice } : null
+  else if (untouched) setup = wasBlank && !isBlank() ? null : openSetup()
+  else setup = { rows: mergeRows(setup.rows, before, state.people), message: '' }
+  redrawInPlace()
+  return true
+}
+
+function syncDraft(d: Draft, before: Person[], places: (Who | undefined)[]): void {
+  const old = before[d.who]!
+  const who = places[d.who]
+  if (who === undefined) {
+    notice = t.removedElsewhere(old.name || t.unnamed(d.who))
+    draft = null
+    return sheet.close()
+  }
+  const person = state.people[who]!
+  const unchanged = contents(d) === d.start
+  d.who = who
+  if (d.name === old.name) d.name = person.name
+  if (d.adding) {
+    // Both tabs may have given a screenshot the same number.
+    for (const shot of d.shots.filter((s) => person.shots.some((p) => p.id === s.id))) {
+      const id = Math.max(...person.shots.map((s) => s.id)) + 1
+      for (const week of d.weeks) if (week.shot === shot.id) week.shot = id
+      shot.id = id
+    }
+    if (unchanged) d.start = contents(d)
+  } else if (JSON.stringify(old.weeks) !== JSON.stringify(person.weeks)) {
+    if (!unchanged) d.clash = true
+    else if (person.weeks.length) return void openDraft(who, { ...person, adding: false }, middleOf(d.week))
+    else return sheet.close()
+  }
+  renderSheet()
 }
 
 // ---- Events ----
@@ -942,7 +1055,8 @@ function persist(): void {
 
 document.addEventListener('click', (event) => {
   const button = (event.target as Element).closest<HTMLElement>('[data-act]')
-  if (button) act(button)
+  // After a change in another tab, the button may no longer mean what it did.
+  if (button && !sync()) act(button)
 })
 
 // The names form is saved by its button, which Enter presses too.
@@ -957,9 +1071,11 @@ app.addEventListener('change', (event) => {
   const input = event.target as HTMLInputElement
   const key = input.dataset.setting
   if (key !== 'minLength' && key !== 'buffer') return
-  state[key] = Number(input.value)
+  const value = Number(input.value)
+  sync()
+  state[key] = value
   const field = () => app.querySelector<HTMLElement>(`[data-setting="${key}"] + button`)
-  redrawAnswer(() => app.querySelector('.columns > div'), field, persist)
+  redrawAnswer(answerBox, field, persist)
   field()?.focus({ preventScroll: true })
 })
 
@@ -982,11 +1098,13 @@ sheet.addEventListener('change', (event) => {
     // Only this line: drawing the sheet again would interrupt typing.
     const line = sheet.querySelector('[data-summary]')
     if (line) line.textContent = summary(draft)
+    redrawNote(input.closest('.shift')!.querySelector<HTMLElement>('.overnight')!, overnight(draft.week.shifts[index]!))
   }
 })
 
 question.addEventListener('submit', (event) => {
   event.preventDefault()
+  if (sync()) return
   question.close()
   answer?.((event.submitter as HTMLButtonElement | null)?.value === 'yes')
   answer = null
@@ -1003,17 +1121,31 @@ sheet.addEventListener('close', () => {
   draft = null
   // Once it has slid away, unless it was opened again.
   setTimeout(() => sheet.open || (sheet.innerHTML = ''), 400)
+  refresh()
 })
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0]
-  if (file) void readInto(uploadFor, file)
+  if (file && uploadFor >= 0) void readInto(uploadFor, file)
 })
 
 calendarInput.addEventListener('change', () => {
   const file = calendarInput.files?.[0]
-  if (file) void readCalendar(uploadFor, file)
+  if (file && uploadFor >= 0) void readCalendar(uploadFor, file)
 })
+
+addEventListener('storage', (event) => {
+  // The key is missing when everything was deleted.
+  if (event.key === KEY || event.key === null) sync()
+})
+
+/** A page in the background hears nothing, so it catches up when it is looked at again. */
+function catchUp(): void {
+  if (!document.hidden && !sync()) refresh()
+}
+document.addEventListener('visibilitychange', catchUp)
+addEventListener('pageshow', catchUp)
+setInterval(catchUp, 60_000)
 
 addEventListener('online', () => void checkReader())
 addEventListener('offline', () => void checkReader())

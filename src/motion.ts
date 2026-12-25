@@ -38,6 +38,17 @@ export function redrawDay(find: () => HTMLElement | null, redraw: () => void, go
   for (const element of gone ? (lines === 1 ? now : []) : lines ? now.slice(-1) : now) if (element !== gone) appear(element)
 }
 
+/** Changes the note under a shift, and makes room for it softly. */
+export function redrawNote(note: HTMLElement, html: string): void {
+  if (note.innerHTML === html) return
+  const day = note.closest('li')
+  const height = day?.offsetHeight ?? 0
+  note.innerHTML = html
+  if (still.matches || !day) return
+  resize(day, height)
+  if (html) appear(note)
+}
+
 /** Redraws the page with a new answer, keeping the field that changed it where it was on screen. */
 export function redrawAnswer(find: () => HTMLElement | null, field: () => HTMLElement | null, redraw: () => void): void {
   const before = find()
