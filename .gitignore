@@ -5,3 +5,4 @@ private
 *.log
 .DS_Store
 public/ocr
+public/apple-touch-icon.png

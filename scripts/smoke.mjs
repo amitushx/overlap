@@ -125,6 +125,12 @@ export async function smoke(page, url) {
 
   await page.goto(url)
   assert.equal(await page.textContent('h1'), 'Who’s meeting?')
+  const icon = await page.evaluate(async () => {
+    const response = await fetch(document.querySelector('link[rel="apple-touch-icon"]').href)
+    const { width, height } = await createImageBitmap(await response.blob())
+    return [response.headers.get('content-type'), width, height]
+  })
+  assert.deepEqual(icon, ['image/png', 180, 180], 'iPhone icon')
   await page.fill('[data-row="0"]', 'Maya')
   await page.fill('[data-row="1"]', 'Rob')
   await page.click('[data-act="savepeople"]')

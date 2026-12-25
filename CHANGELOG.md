@@ -2,6 +2,10 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.13.2 - 2026-12-25
+
+- Overlap has its own icon when it's added to an iPhone's home screen.
+
 ## 0.13.1 - 2026-12-25
 
 - Hebrew first names in a rota are no longer read as English letters.
