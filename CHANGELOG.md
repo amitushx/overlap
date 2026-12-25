@@ -2,6 +2,10 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.13.1 - 2026-12-25
+
+- Hebrew first names in a rota are no longer read as English letters.
+
 ## 0.13.0 - 2026-12-25
 
 - Add everyone in a team rota from one screenshot. When it has the names of two or more people in your group, check them in one list and save together.

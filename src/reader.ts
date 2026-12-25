@@ -1,6 +1,7 @@
 /** Reads a schedule screenshot on this device. Nothing is uploaded. */
 import { createWorker, PSM, type Worker } from 'tesseract.js'
 import { ocrPath, readerKept } from './offline.ts'
+import { nameCertainty, type ReadWord } from './language.ts'
 import { detectGrid, type Pixels, type Rect } from './grid.ts'
 import { dateBoxes, type Word } from './calview.ts'
 import type { TableText } from './parse.ts'
@@ -27,7 +28,8 @@ export class ReaderMissing extends Error {}
 
 interface Reading {
   text: string
-  confidence: number
+  /** Only when asked for. */
+  words: ReadWord[]
 }
 
 type Mode = 'hebrew' | 'digits' | 'latin'
@@ -58,7 +60,7 @@ async function startWorker(mode: Mode): Promise<Worker> {
 }
 
 /** Runs OCR over the images with a few workers, keeping results in order. */
-async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () => void): Promise<Reading[]> {
+async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () => void, withWords = false): Promise<Reading[]> {
   const results = Array.from<Reading>({ length: images.length })
   const size = Math.min(images.length, 3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
   let next = 0
@@ -68,8 +70,9 @@ async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () 
       try {
         while (next < images.length) {
           const i = next++
-          const { text, confidence } = (await worker.recognize(images[i]!)).data
-          results[i] = { text: text.trim(), confidence }
+          const { text, blocks } = (await worker.recognize(images[i]!, {}, { text: true, blocks: withWords })).data
+          const words = (blocks ?? []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words)
+          results[i] = { text: text.trim(), words }
           onEach()
         }
       } finally {
@@ -89,10 +92,7 @@ const SAMPLE = 24
 async function detectLanguage(crops: HTMLCanvasElement[]): Promise<'hebrew' | 'latin'> {
   const step = Math.max(1, crops.length / SAMPLE)
   const sample = Array.from({ length: Math.min(SAMPLE, crops.length) }, (_, i) => crops[Math.floor(i * step)]!)
-  const certainty = async (mode: Mode) => {
-    const words = (await recognizeAll(mode, sample, () => {})).filter((r) => /\p{L}.*\p{L}/su.test(r.text))
-    return words.reduce((sum, r) => sum + r.confidence, 0) / (words.length || 1)
-  }
+  const certainty = async (mode: Mode) => nameCertainty((await recognizeAll(mode, sample, () => {}, true)).flatMap((r) => r.words))
   const hebrew = await certainty('hebrew')
   return hebrew >= (await certainty('latin')) ? 'hebrew' : 'latin'
 }

@@ -59,6 +59,19 @@ describe('table screenshots', () => {
   })
 })
 
+describe('hours that the Hebrew reader garbled', () => {
+  const dates = ['27/12', '28/12', '29/12']
+  const hours = ['09:00-15:00', '09:00-15:00', '09:00-15:00']
+  const table = (cells: string[]): TableText => ({ text: [dates, cells], digits: [dates, hours] })
+  it('are not taken for a name', () => {
+    expect(tableNames(table(['רוני\n0 =ד ך=', 'דניאל\n0 חך)]=', 'רוני\n0]= >=']), near)).toEqual(['רוני', 'דניאל'])
+  })
+  it('never hide a name on the same line', () => {
+    expect(tableNames(table(['רוני =', 'דניאל', 'רוני']), near)).toEqual(['רוני', 'דניאל'])
+    expect(parseTable(table(['רוני =', 'דניאל', 'רוני']), ['רוני'], near)![0]!.shifts).toHaveLength(2)
+  })
+})
+
 describe('schedules saved by older versions', () => {
   const table: TableText = {
     text: [['', 'Sun', 'Mon', 'Tue'], ['1', 'Tamar', 'Tamar', 'Gil']],

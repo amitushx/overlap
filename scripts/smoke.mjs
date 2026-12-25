@@ -18,7 +18,7 @@ const date = (offset) => {
 async function draw(page, { width, height, lines = [], texts }) {
   const url = await page.evaluate(
     async ({ width, height, lines, texts }) => {
-      await document.fonts.load("30px 'Rubik Variable'")
+      await document.fonts.load("30px 'Rubik Variable'", 'aא')
       const canvas = document.createElement('canvas')
       Object.assign(canvas, { width, height })
       const ctx = canvas.getContext('2d')
@@ -52,12 +52,12 @@ const list = (page, lines) =>
   })
 
 /** A ruled rota of nine days, so it runs into a second week. */
-function rota(page) {
+function rota(page, [one, two] = ['Robert', 'Daniel']) {
   const [w, h, days] = [190, 90, 9]
   const rows = [
     Array.from({ length: days }, (_, c) => [date(c)]),
-    Array.from({ length: days }, (_, c) => [c % 2 ? 'Daniel' : 'Robert', '09:00-15:00']),
-    Array.from({ length: days }, (_, c) => [c % 2 ? 'Robert' : 'Daniel', '15:00-22:00']),
+    Array.from({ length: days }, (_, c) => [c % 2 ? two : one, '09:00-15:00']),
+    Array.from({ length: days }, (_, c) => [c % 2 ? one : two, '15:00-22:00']),
   ]
   const [width, height] = [w * days + 3, h * rows.length + 3]
   return draw(page, {
@@ -364,6 +364,14 @@ export async function smoke(page, url) {
     press('#question [value="no"]')
     press('[data-act="close"]')
   })
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+
+  // Hebrew first names are read as Hebrew, even beside hours that only the English reader understands.
+  await upload(page, 0, await rota(page, ['רוני', 'דניאל']))
+  const hebrewNames = await page.locator('[data-act="pick"]').allTextContents()
+  assert.deepEqual(hebrewNames.sort(), ['דניאל', 'רוני'])
+  await page.click('[data-act="close"]')
   await page.click('#question [value="yes"]')
   await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
 
