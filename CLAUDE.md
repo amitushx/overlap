@@ -75,5 +75,14 @@ which file does what.
   Similar names are listed first but never picked. With only one person of the
   group in the table, their own schedule opens as before. Adding someone new
   from the table was left for later.
+- Motion (0.14.0): one springy feel that passes its mark and settles, on
+  everything. The editor springs up from the bottom. Chosen over a soft glide,
+  over things that stretch as they travel, and over the editor growing out of
+  the card that was tapped.
+- Colours and font (0.15.0): tomato, where the first two people's pink and yellow
+  seem to mix into the shared colour, with Fredoka up to weight 600. Buttons are
+  burgundy, so they don't look like the best time. Chosen over green, plum and
+  the earlier indigo, and over Assistant, Miriam Libre, IBM Plex Sans Hebrew and
+  Rubik.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

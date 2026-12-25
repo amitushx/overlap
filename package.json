@@ -1,7 +1,7 @@
 {
   "name": "overlap",
   "private": true,
-  "version": "0.13.3",
+  "version": "0.15.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,7 +18,7 @@
     "check": "npm run check:version && npm run lint && npm test && npm run build"
   },
   "dependencies": {
-    "@fontsource-variable/rubik": "^5.3.1",
+    "@fontsource-variable/fredoka": "^6.0.0",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

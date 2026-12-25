@@ -2,6 +2,23 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.15.0 - 2026-12-25
+
+- New colours: pink and yellow overlap in tomato. The icon matches, and the letters are rounder.
+
+### For developers
+
+- The font is Fredoka in place of Rubik, both under the Open Font License.
+
+## 0.14.0 - 2026-12-25
+
+- Everything moves with a little bounce: buttons, the Add and Replace switch, names, lists and schedules. When you change the week or a preference, the hours slide to their new place and only the digits that changed roll.
+
+### For developers
+
+- One spring for the whole app, `--spring` in `src/style.css`, with a calmer `--spring-far` for the editor. `src/motion.ts` moves the main screen from what was drawn before to what is drawn now.
+- The page test checks that nothing is left over from an animation, and that reduced motion has none.
+
 ## 0.13.3 - 2026-12-25
 
 - In Safari, screenshots can be read without a connection.

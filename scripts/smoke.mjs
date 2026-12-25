@@ -18,7 +18,7 @@ const date = (offset) => {
 async function draw(page, { width, height, lines = [], texts }) {
   const url = await page.evaluate(
     async ({ width, height, lines, texts }) => {
-      await document.fonts.load("30px 'Rubik Variable'", 'aא')
+      await document.fonts.load("30px 'Fredoka Variable'", 'aא')
       const canvas = document.createElement('canvas')
       Object.assign(canvas, { width, height })
       const ctx = canvas.getContext('2d')
@@ -31,7 +31,7 @@ async function draw(page, { width, height, lines = [], texts }) {
       }
       ctx.fillStyle = '#000'
       for (const { text, x, y, size } of texts) {
-        ctx.font = `${size}px 'Rubik Variable'`
+        ctx.font = `${size}px 'Fredoka Variable'`
         ctx.fillText(text, x, y)
       }
       return canvas.toDataURL('image/png')
@@ -182,6 +182,21 @@ export async function smoke(page, url) {
   const first = await page.textContent('.weeks strong')
   await page.click('.weeks [data-side="next"]')
   assert.notEqual(await page.textContent('.weeks strong'), first)
+  // The bars and digits that were moving leave nothing behind.
+  const settled = () => page.waitForFunction(() => !document.querySelector('.piece, .rolling, .leaving, .ghost, .popup'))
+  await settled()
+  const drawnBars = () => page.locator('.week .track i').evaluateAll((bars) => bars.map((bar) => `${bar.className} ${bar.getAttribute('style')}`))
+  const bars = await drawnBars()
+  await page.reload()
+  await page.click('.weeks [data-side="next"]')
+  await page.click('.weeks [data-side="back"]')
+  await page.click('.weeks [data-side="next"]')
+  await settled()
+  assert.deepEqual(await drawnBars(), bars, 'the bars end where they belong')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.click('.weeks [data-side="back"]')
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0, 'reduced motion')
+  await page.emulateMedia({ reducedMotion: null })
 
   // A wide window shows the week beside the answer, and a phone shows it below.
   const beside = () => page.evaluate(() => {
