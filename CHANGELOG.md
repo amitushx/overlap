@@ -2,6 +2,10 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.8.0 - 2026-12-25
+
+- Overlap in Hebrew, right to left. It follows the browser's language, and a link at the top switches.
+
 ## 0.7.0 - 2026-12-25
 
 - Cancel asks before discarding changes.

@@ -156,8 +156,21 @@ export async function smoke(page, url) {
   await page.click('.weeks [data-side="next"]')
   assert.notEqual(await page.textContent('.weeks strong'), first)
 
+  // Hebrew runs from the right, fits the screen and is remembered.
+  await page.click('[data-act="language"]')
+  await page.reload()
+  assert.equal(await page.getAttribute('html', 'dir'), 'rtl')
+  assert.equal(await page.textContent('.best h1'), 'יום ראשון בערב')
+  const hebrew = await page.evaluate(() => {
+    const x = (selector) => document.querySelector(selector).getBoundingClientRect().x
+    const root = document.documentElement
+    return { morningOnRight: x('.ticks span:first-child') > x('.ticks span:last-child'), spills: root.scrollWidth > root.clientWidth }
+  })
+  assert.deepEqual(hebrew, { morningOnRight: true, spills: false })
+  await page.click('[data-act="language"]')
+  assert.equal(await page.textContent('.best h1'), 'Sunday evening')
+
   // A third person gets the group view, and removing them brings back the pair.
-  await page.click('.weeks [data-side="back"]')
   await page.click('[data-act="people"]')
   await page.click('[data-act="addrow"]')
   await page.fill('[data-row="2"]', 'Noa')
@@ -244,7 +257,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const executablePath = process.env.CHROME_PATH
   const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    const page = await browser.newPage({ locale: 'en-GB', viewport: { width: 390, height: 844 } })
     await smoke(page, process.argv[2] ?? 'http://localhost:4199/overlap/')
     console.log('The page works.')
   } finally {

@@ -1,6 +1,7 @@
 /** Everything the app remembers, kept in this browser's localStorage. */
 import { parseTable, sameName, tableNames, type TableText } from './parse.ts'
 import type { Day, Shift } from './schedule.ts'
+import type { Language } from './text.ts'
 import { shotsOf, WEEK_DAYS, type Week } from './weeks.ts'
 
 /** A screenshot some weeks were read from. */
@@ -26,6 +27,8 @@ export interface State {
   people: Person[]
   minLength: number
   buffer: number
+  /** Chosen by the user. Without it, the browser's language decides. */
+  language?: Language
 }
 
 const KEY = 'overlap:v1'

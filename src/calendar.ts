@@ -59,7 +59,7 @@ function readEvents(text: string): Event[] | null {
 }
 
 const valueOf = (event: Event, name: string) => event.get(name)?.[0]?.value
-const titleOf = (event: Event) => (valueOf(event, 'SUMMARY') ?? '').replace(/\\n/gi, ' ').replace(/\\(.)/g, '$1').trim() || 'An event'
+const titleOf = (event: Event) => (valueOf(event, 'SUMMARY') ?? '').replace(/\\n/gi, ' ').replace(/\\(.)/g, '$1').trim()
 
 // ---- Time zones ----
 

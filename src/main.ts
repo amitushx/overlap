@@ -8,6 +8,7 @@ import { readSchedule, toStoredImage, type PageRead } from './reader.ts'
 import { clock, dayToIso, fromDay, isoToDay, makeShift, parseClock, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
 import { clear, emptyPerson, emptyState, load, MAX_PEOPLE, save, type Shot } from './store.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
+import { languageNames, otherLanguage, pickLanguage, texts } from './text.ts'
 import { calendarTexts } from './zip.ts'
 
 /** Position in `state.people`. */
@@ -44,6 +45,9 @@ const fileInput = document.querySelector<HTMLInputElement>('#file')!
 const calendarInput = document.querySelector<HTMLInputElement>('#calendar')!
 
 const state = load()
+let language = state.language ?? pickLanguage(navigator.languages)
+/** Everything the app says. */
+let t = texts[language]
 let draft: Draft | null = null
 /** Names come before schedules, so a new visitor starts here. */
 let setup: Setup | null = state.people.every((p) => !p.name && !p.weeks.length) ? openSetup() : null
@@ -57,26 +61,20 @@ let viewing: Day = today()
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const format = (day: Day, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(fromDay(day))
+  new Intl.DateTimeFormat(t.locale, { ...options, timeZone: 'UTC' }).format(fromDay(day))
 const longDay = (day: Day) => format(day, { weekday: 'long' })
-const shortDate = (day: Day) => format(day, { day: 'numeric', month: 'short' })
-const weekLabel = (start: Day, days = WEEK_DAYS) => `${shortDate(start)} to ${shortDate(start + days - 1)}`
-const endClock = (end: number) => (end === DAY_END ? 'midnight' : clock(end))
+const shortDate = (day: Day) => format(day, { day: 'numeric', month: t.month })
+const weekLabel = (start: Day, days = WEEK_DAYS) => t.range(shortDate(start), shortDate(start + days - 1))
+const endClock = (end: number) => (end === DAY_END ? t.midnight : clock(end))
+const timeRange = ([start, end]: Span) => t.range(clock(start), endClock(end))
 
 /** Schedules saved before 0.3.0 may have no name. */
-const nameOf = (who: Who) => state.people[who]!.name || ['You', 'Partner'][who] || `Person ${who + 1}`
+const nameOf = (who: Who) => state.people[who]!.name || t.unnamed(who)
 const nameTag = (who: Who) => `<bdi>${esc(nameOf(who))}</bdi>`
-const possessive = (who: Who) => (who === 0 && !state.people[0]!.name ? 'your' : `${nameTag(who)}’s`)
-const scheduleOf = (who: Who) => `${possessive(who).replace(/^your$/, 'Your')} schedule`
-const listed = (items: string[]) => new Intl.ListFormat('en-GB').format(items)
+/** Whose schedule it is, for the texts. */
+const ownerOf = (who: Who) => (who === 0 && !state.people[0]!.name ? null : nameTag(who))
+const scheduleOf = (who: Who) => t.schedule(ownerOf(who))
 const everyone = () => state.people.map((p) => p.weeks)
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
-
-function hours(minutes: number): string {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ')
-}
 
 /** Outline icon from Tabler Icons (MIT). */
 const alertIcon = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 8v4M12 16h.01"/></svg>'
@@ -87,7 +85,7 @@ const plusIcon = outline('M12 5v14M5 12h14')
 function counted(shifts: Shift[]): string {
   const events = shifts.filter((s) => s.event).length
   const work = shifts.length - events
-  return [work || !events ? plural(work, 'shift') : '', events ? plural(events, 'event') : ''].filter(Boolean).join(', ')
+  return [work || !events ? t.shifts(work) : '', events ? t.events(events) : ''].filter(Boolean).join(', ')
 }
 const crossIcon = outline('M18 6L6 18M6 6l12 12')
 
@@ -103,9 +101,9 @@ const chevrons = { back: 'M15 6l-6 6l6 6', next: 'M9 6l6 6l-6 6' }
 function weekNav(act: string, labels: string[], index: number): string {
   if (labels.length < 2) return ''
   const arrow = (side: 'back' | 'next', to: number) =>
-    `<button class="quiet" data-act="${act}" data-to="${to}" data-side="${side}" aria-label="${side === 'back' ? 'Earlier' : 'Later'} week${labels[to] ? `, ${labels[to]}` : ''}"${labels[to] ? '' : ' disabled'}>
+    `<button class="quiet" data-act="${act}" data-to="${to}" data-side="${side}" aria-label="${side === 'back' ? t.earlier : t.later}${labels[to] ? `, ${labels[to]}` : ''}"${labels[to] ? '' : ' disabled'}>
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${chevrons[side]}"/></svg></button>`
-  return `<nav class="weeks" aria-label="Weeks">${arrow('back', index - 1)}<strong>${labels[index]}</strong>${arrow('next', index + 1)}</nav>`
+  return `<nav class="weeks" aria-label="${t.weeks}">${arrow('back', index - 1)}<strong>${labels[index]}</strong>${arrow('next', index + 1)}</nav>`
 }
 
 /** Drawing replaces the arrows, so put the focus back, and slide the new week in from its side. */
@@ -147,7 +145,7 @@ function ask({ title, text, yes, no, deletes }: Question): Promise<boolean> {
   })
 }
 
-const askToDiscard = (text: string) => ask({ title: 'Discard your changes?', text, yes: 'Discard', no: 'Keep editing' })
+const askToDiscard = (text: string) => ask({ title: t.discardTitle, text, yes: t.discard, no: t.keepEditing })
 
 // ---- Main screen ----
 
@@ -162,46 +160,68 @@ function render(): void {
   const page = starts[index]
   const ready = page !== undefined && state.people.every((p) => p.weeks.length)
   app.innerHTML = `
-    ${header}
+    ${header()}
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}
     ${ready ? weekNav('page', starts.map((s) => weekLabel(s)), index) : ''}
     <div class="turn">${ready ? results(page) : intro()}
-    <section class="people" aria-label="Schedules">${state.people.map((_, who) => personCard(who, page)).join('')}
-      <button class="quiet withicon" data-act="people">${plusIcon}Add or change people</button></section></div>
-    <p class="privacy">Everything is read and kept on this device. Nothing is uploaded.
-      <button class="quiet danger" data-act="deleteall">Delete everything</button></p>`
+    <section class="people" aria-label="${t.schedules}">${state.people.map((_, who) => personCard(who, page)).join('')}
+      <button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button></section></div>
+    <p class="privacy">${t.privacy}
+      <button class="quiet danger" data-act="deleteall">${t.deleteAll}</button></p>`
 }
 
-const header = '<header><img src="./icon.svg" alt="" width="28" height="28"><span>Overlap</span></header>'
+function header(): string {
+  const other = otherLanguage(language)
+  return `<header><img src="./icon.svg" alt="" width="28" height="28"><span>Overlap</span>
+    <button type="button" class="quiet" data-act="language" lang="${other}">${languageNames[other]}</button></header>`
+}
+
+/** Sets the page up for the current language. */
+function applyLanguage(): void {
+  t = texts[language]
+  Object.assign(document.documentElement, { lang: language, dir: t.dir })
+  document.title = t.title
+}
+
+function switchLanguage(): void {
+  language = otherLanguage(language)
+  state.language = language
+  applyLanguage()
+  notice = saveState()
+  if (setup) setup.message = ''
+  render()
+  app.querySelector('.turn')?.classList.add('fade')
+  app.querySelector<HTMLElement>('[data-act="language"]')?.focus({ preventScroll: true })
+}
 
 function intro(): string {
   const missing = state.people.flatMap((p, who) => (p.weeks.length ? [] : [who]))
   const pair = state.people.length === 2
   if (missing.length === state.people.length) {
-    return `<section class="hero"><h1>When are we ${pair ? 'both' : 'all'} free?</h1>
-      <p>Add each person’s schedule to find your best time together.</p></section>`
+    return `<section class="hero"><h1>${t.whenFree(pair)}</h1>
+      <p>${t.addEach}</p></section>`
   }
   return `<section class="hero">
-    <h1>${missing.length === 1 ? 'One' : missing.length} more to go</h1>
-    <p>Add ${listed(missing.map(possessive))} ${missing.length === 1 ? 'schedule' : 'schedules'} to see ${pair ? 'your times together' : 'times for everyone'}.</p>
+    <h1>${t.moreToGo(missing.length)}</h1>
+    <p>${t.addMissing(missing.map(ownerOf), pair)}</p>
   </section>`
 }
 
 const addButton = (who: Who) => `<div class="actions">
-    <button class="primary" data-act="sources" data-who="${who}">Add schedule</button>
+    <button class="primary" data-act="sources" data-who="${who}">${t.addSchedule}</button>
   </div>`
 
 function personCard(who: Who, page: Day | undefined): string {
   const { weeks } = state.people[who]!
   const title = `<h2><i class="swatch p${who}"></i>${nameTag(who)}</h2>`
-  if (page === undefined || !weeks.length) return `<div class="person">${title}<p>Nothing added yet</p>${addButton(who)}</div>`
+  if (page === undefined || !weeks.length) return `<div class="person">${title}<p>${t.nothingYet}</p>${addButton(who)}</div>`
   const days = dayRange(page, WEEK_DAYS)
   const shifts = weeks.flatMap((w) => w.shifts).filter((s) => days.includes(s.day))
   return `<div class="person">${title}
-    <p>${weekLabel(page)}, ${days.some((day) => isKnown(weeks, day)) ? counted(shifts) : 'not added yet'}</p>
+    <p>${weekLabel(page)}, ${days.some((day) => isKnown(weeks, day)) ? counted(shifts) : t.notAddedYet}</p>
     <div class="actions">
-      <button class="quiet" data-act="sources" data-who="${who}">Add more</button>
-      <button class="quiet" data-act="edit" data-who="${who}">Check or edit</button>
+      <button class="quiet" data-act="sources" data-who="${who}">${t.addMore}</button>
+      <button class="quiet" data-act="edit" data-who="${who}">${t.checkOrEdit}</button>
     </div>
   </div>`
 }
@@ -209,14 +229,14 @@ function personCard(who: Who, page: Day | undefined): string {
 /** Shown instead of times when no day of the week is known for everyone. */
 function nothingShared(page: Day): string {
   const missing = everyone().flatMap((weeks, who) => (dayRange(page, WEEK_DAYS).some((day) => isKnown(weeks, day)) ? [] : [who]))
-  if (!missing.length) return `<section class="hero"><h1>No days in common</h1><p>The schedules cover different days of this week.</p></section>`
-  const goal = state.people.length === 2 ? 'your times together' : 'times for everyone'
+  if (!missing.length) return `<section class="hero"><h1>${t.noCommonDays}</h1><p>${t.noCommonDaysText}</p></section>`
+  const pair = state.people.length === 2
   if (missing.length === 1) {
-    return `<section class="hero"><h1>${scheduleOf(missing[0]!)} is missing</h1>
-      <p>Add ${weekLabel(page)} to see ${goal}.</p>${addButton(missing[0]!)}</section>`
+    return `<section class="hero"><h1>${t.isMissing(ownerOf(missing[0]!))}</h1>
+      <p>${t.addWeek(weekLabel(page), pair)}</p>${addButton(missing[0]!)}</section>`
   }
-  return `<section class="hero"><h1>${missing.length} schedules are missing</h1>
-    <p>Add ${weekLabel(page)} for ${listed(missing.map(nameTag))} to see ${goal}.</p></section>`
+  return `<section class="hero"><h1>${t.areMissing(missing.length)}</h1>
+    <p>${t.addWeekFor(weekLabel(page), missing.map(nameTag), pair)}</p></section>`
 }
 
 const NEAR_MISSES = 3
@@ -232,44 +252,43 @@ function results(page: Day): string {
   const options = { minLength: state.minLength, buffer: state.buffer, now }
   const [best, ...others] = rankWindows(all, page, options)
   const near = nearMisses(all, page, options).slice(0, NEAR_MISSES)
-  const pair = all.length === 2
   let hero: string
   if (best) {
     hero = `<section class="hero best">
-      <p>${pair ? 'Best time together' : `Best time for all ${all.length}`}</p>
-      <h1>${longDay(best.day)} ${describeWindow(best)}</h1>
-      <p class="when">${shortDate(best.day)}, ${clock(best.start)} to ${endClock(best.end)}</p>
+      <p>${t.bestTime(all.length)}</p>
+      <h1>${longDay(best.day)} ${t.parts[describeWindow(best)]}</h1>
+      <p class="when">${shortDate(best.day)}, ${timeRange([best.start, best.end])}</p>
     </section>`
   } else if (days.at(-1)! < now.day) {
-    hero = `<section class="hero"><h1>That week is over</h1><p>${pages().starts.at(-1)! > page ? 'Use the arrow above to see the next one.' : 'Add new screenshots to plan the next one.'}</p></section>`
+    hero = `<section class="hero"><h1>${t.weekOver}</h1><p>${pages().starts.at(-1)! > page ? t.seeNext : t.planNext}</p></section>`
   } else if (days.some((day) => day >= now.day && all.some((weeks) => isUnclear(weeks, day) || hiddenSpans(weeks, day).some(isShown)))) {
-    hero = `<section class="hero"><h1>Some hours are missing</h1><p>Check the striped parts of the week below to see your times together.</p></section>`
+    hero = `<section class="hero"><h1>${t.hoursMissing}</h1><p>${t.hoursMissingText}</p></section>`
   } else if (near.length) {
-    hero = `<section class="hero"><h1>No time for all ${all.length}</h1><p>These times suit everyone but one. A shorter meeting or less travel time may help too.</p></section>`
+    hero = `<section class="hero"><h1>${t.noTimeForAll(all.length)}</h1><p>${t.noTimeForAllText}</p></section>`
   } else {
-    hero = `<section class="hero"><h1>No shared time this long</h1><p>Try a shorter meeting or less travel time below.</p></section>`
+    hero = `<section class="hero"><h1>${t.noTime}</h1><p>${t.noTimeText}</p></section>`
   }
   return `${hero}
-    ${others.length ? `<section><h2>Also possible</h2><ul class="options">${others.map(option).join('')}</ul></section>` : ''}
-    ${near.length ? `<section><h2>Almost everyone</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}
+    ${others.length ? `<section><h2>${t.alsoPossible}</h2><ul class="options">${others.map(option).join('')}</ul></section>` : ''}
+    ${near.length ? `<section><h2>${t.almostEveryone}</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}
     ${weekView(all, days)}
-    <section class="settings" aria-label="Preferences">
-      ${select('minLength', 'At least', [60, 120, 180, 240], state.minLength)}
-      ${select('buffer', 'Travel time around shifts', [0, 15, 30, 45, 60, 90], state.buffer)}
+    <section class="settings" aria-label="${t.preferences}">
+      ${select('minLength', t.minLength, [60, 120, 180, 240], state.minLength)}
+      ${select('buffer', t.buffer, [0, 15, 30, 45, 60, 90], state.buffer)}
     </section>`
 }
 
 const optionRow = (title: string, w: Window) => `<li>
   <strong>${title}</strong>
-  <span>${clock(w.start)} to ${endClock(w.end)}</span>
-  <small>${shortDate(w.day)}</small><small>${hours(w.end - w.start)}</small>
+  <span>${timeRange([w.start, w.end])}</span>
+  <small>${shortDate(w.day)}</small><small>${t.duration(w.end - w.start)}</small>
 </li>`
-const option = (w: Window) => optionRow(`${longDay(w.day)} ${describeWindow(w)}`, w)
-const nearOption = (w: NearMiss) => optionRow(`${longDay(w.day)}, without ${nameTag(w.without)}`, w)
+const option = (w: Window) => optionRow(`${longDay(w.day)} ${t.parts[describeWindow(w)]}`, w)
+const nearOption = (w: NearMiss) => optionRow(t.without(longDay(w.day), nameTag(w.without)), w)
 
 const select = (key: string, label: string, values: number[], current: number) => `<label>${label}
   <select data-setting="${key}">${values
-    .map((v) => `<option value="${v}"${v === current ? ' selected' : ''}>${v ? hours(v) : 'None'}</option>`)
+    .map((v) => `<option value="${v}"${v === current ? ' selected' : ''}>${v ? t.duration(v) : t.none}</option>`)
     .join('')}</select></label>`
 
 /** Two people get a lane each. In a bigger group, a stronger colour means more people are free. */
@@ -278,43 +297,43 @@ function weekView(all: Week[][], days: Day[]): string {
   const range = DAY_END - DAY_START
   const bar = (kind: string) => ([from, to]: Span) => {
     const [start, end] = [Math.max(from, DAY_START), Math.min(to, DAY_END)]
-    return `<i class="${kind}" style="left:${((start - DAY_START) / range) * 100}%;width:${((end - start) / range) * 100}%"></i>`
+    return `<i class="${kind}" style="inset-inline-start:${((start - DAY_START) / range) * 100}%;width:${((end - start) / range) * 100}%"></i>`
   }
   const lane = (who: Who, day: Day, taken: Span[]) =>
     hiddenSpans(all[who]!, day).filter(isShown).map(bar(`p${who} hidden`)).join('') + freeSpans(taken).map(bar(`p${who}`)).join('')
-  const spoken = (spans: Span[]) => spans.map(([s, e]) => `${clock(s)} to ${endClock(e)}`).join(', ') || 'none'
+  const spoken = (spans: Span[]) => spans.map(timeRange).join(', ') || t.noTimes
   const shade = (count: number) => (count === all.length ? 'both' : `some n${all.length - count}`)
   const rows = days.map((day) => {
-    const label = `<span class="day">${format(day, { weekday: 'short' })} <small>${fromDay(day).getUTCDate()}</small></span>`
+    const label = `<span class="day">${format(day, { weekday: t.weekday })} <small>${fromDay(day).getUTCDate()}</small></span>`
     const unread = all.findIndex((weeks) => isUnclear(weeks, day))
     if (unread >= 0) {
-      return `<li class="row">${label}<button class="unread" data-act="edit" data-who="${unread}" data-day="${day}" aria-label="Check hours on ${longDay(day)}, ${esc(nameOf(unread))}">
-        <span class="track"><span class="tag">${alertIcon}Check hours${pair ? '' : `, ${nameTag(unread)}`}</span></span></button></li>`
+      return `<li class="row">${label}<button class="unread" data-act="edit" data-who="${unread}" data-day="${day}" aria-label="${t.checkHoursOn(longDay(day), esc(nameOf(unread)))}">
+        <span class="track"><span class="tag">${alertIcon}${t.checkHours}${pair ? '' : `, ${nameTag(unread)}`}</span></span></button></li>`
     }
     const busy = all.map((weeks) => takenSpans(weeks, day, state.buffer))
     const shared = freeSpans(busy.flat())
     if (pair) {
       return `<li class="row">${label}
-        <span class="track lanes" role="img" aria-label="Both free: ${spoken(shared)}">
+        <span class="track lanes" role="img" aria-label="${t.bothFree(spoken(shared))}">
           ${busy.map((own, who) => lane(who, day, own)).join('')}${shared.map(bar('both')).join('')}
         </span></li>`
     }
     return `<li><button class="row" data-act="day" data-day="${day}" aria-expanded="${openDays.has(day)}" aria-controls="day-${day}"
-        aria-label="${longDay(day)} ${shortDate(day)}. Everyone free: ${spoken(shared)}">${label}
+        aria-label="${t.everyoneFree(`${longDay(day)} ${shortDate(day)}`, spoken(shared))}">${label}
         <span class="track">${freeCounts(busy).filter((part) => part.count > 1).map((part) => bar(shade(part.count))(part.span)).join('')}</span></button>
       <div class="each" id="day-${day}"><ul>${busy.map((own, who) => `<li class="row"><small>${nameTag(who)}</small>
-        <span class="track" role="img" aria-label="Free: ${spoken(freeSpans(own))}">${lane(who, day, own)}</span></li>`).join('')}</ul></div></li>`
+        <span class="track" role="img" aria-label="${t.freeAt(spoken(freeSpans(own)))}">${lane(who, day, own)}</span></li>`).join('')}</ul></div></li>`
   })
   const ticks = [9, 12, 15, 18, 21, 24].map(
-    (h) => `<span style="left:${((h * 60 - DAY_START) / range) * 100}%">${h === 24 ? '00' : String(h).padStart(2, '0')}</span>`,
+    (h) => `<span style="inset-inline-start:${((h * 60 - DAY_START) / range) * 100}%">${h === 24 ? '00' : String(h).padStart(2, '0')}</span>`,
   )
   const key = (kind: string, text: string) => `<span><i class="swatch ${kind}"></i>${text}</span>`
   const legend = pair
-    ? key('p0', `${nameTag(0)} free`) + key('p1', `${nameTag(1)} free`) + key('both', 'Both')
-    : dayRange(2, all.length - 2).map((count) => key(shade(count), `${count} free`)).join('') + key('both', 'Everyone')
-  return `<section class="week"><h2>The week</h2>
-    ${pair ? '' : '<p class="hint">Tap a day to see who’s free.</p>'}
-    <p class="legend">${legend}${days.some((day) => all.some((weeks) => hiddenSpans(weeks, day).some(isShown))) ? key('hidden', 'Not in the screenshot') : ''}</p>
+    ? key('p0', t.free(nameTag(0))) + key('p1', t.free(nameTag(1))) + key('both', t.both)
+    : dayRange(2, all.length - 2).map((count) => key(shade(count), t.countFree(count))).join('') + key('both', t.everyone)
+  return `<section class="week"><h2>${t.theWeek}</h2>
+    ${pair ? '' : `<p class="hint">${t.tapDay}</p>`}
+    <p class="legend">${legend}${days.some((day) => all.some((weeks) => hiddenSpans(weeks, day).some(isShown))) ? key('hidden', t.notInScreenshot) : ''}</p>
     <ul>${rows.join('')}</ul><div class="ticks" aria-hidden="true">${ticks.join('')}</div></section>`
 }
 
@@ -332,20 +351,20 @@ function renderSetup(s: Setup): void {
   const started = state.people.some((p) => p.name || p.weeks.length)
   const gone = dropped(s)
   const rows = s.rows.map(({ name }, i) => `<li>
-      <i class="swatch p${i}"></i><input data-row="${i}" value="${esc(name)}" placeholder="Name" aria-label="Name of person ${i + 1}" dir="auto" autocomplete="off" maxlength="40">
-      ${s.rows.length > 2 ? `<button type="button" class="quiet" data-act="droprow" data-row="${i}" aria-label="Remove ${esc(name) || `person ${i + 1}`}">${crossIcon}</button>` : ''}</li>`)
+      <i class="swatch p${i}"></i><input data-row="${i}" value="${esc(name)}" placeholder="${t.name}" aria-label="${t.nameOf(i + 1)}" dir="auto" autocomplete="off" maxlength="40">
+      ${s.rows.length > 2 ? `<button type="button" class="quiet" data-act="droprow" data-row="${i}" aria-label="${t.removePerson(esc(name) || t.person(i + 1))}">${crossIcon}</button>` : ''}</li>`)
   app.innerHTML = `
-    ${header}
+    ${header()}
     <form class="turn">
-      <section class="hero"><h1>Who’s meeting?</h1><p>Add everyone first, then their work schedules.</p></section>
+      <section class="hero"><h1>${t.whoMeets}</h1><p>${t.whoMeetsText}</p></section>
       <div><ul class="names-list">${rows.join('')}</ul>
-      ${s.rows.length < MAX_PEOPLE ? `<button type="button" class="quiet withicon" data-act="addrow">${plusIcon}Add person</button>` : `<p class="hint">Up to ${MAX_PEOPLE} people.</p>`}</div>
+      ${s.rows.length < MAX_PEOPLE ? `<button type="button" class="quiet withicon" data-act="addrow">${plusIcon}${t.addPerson}</button>` : `<p class="hint">${t.upTo(MAX_PEOPLE)}</p>`}</div>
       ${s.message ? `<p class="notice" role="alert">${esc(s.message)}</p>` : ''}
-      ${gone.length ? `<p class="notice" role="status">Saving deletes ${listed(gone.map(possessive))} ${gone.length === 1 ? 'schedule' : 'schedules'} from this device. The others stay as they are.</p>` : ''}
-      <div class="stack"><button class="primary" data-act="savepeople">${gone.length ? `Save and delete ${plural(gone.length, 'schedule')}` : started ? 'Save' : 'Continue'}</button>
-      ${started ? '<button type="button" class="quiet" data-act="cancelpeople">Cancel</button>' : ''}</div>
+      ${gone.length ? `<p class="notice" role="status">${t.savingDeletes(gone.map(ownerOf))}</p>` : ''}
+      <div class="stack"><button class="primary" data-act="savepeople">${gone.length ? t.saveAndDelete(gone.length) : started ? t.save : t.continue}</button>
+      ${started ? `<button type="button" class="quiet" data-act="cancelpeople">${t.cancel}</button>` : ''}</div>
     </form>
-    <p class="privacy">Names stay on this device.</p>`
+    <p class="privacy">${t.namesStay}</p>`
 }
 
 const focusRow = (i: number) => app.querySelector<HTMLInputElement>(`input[data-row="${i}"]`)?.focus()
@@ -354,9 +373,9 @@ function savePeople(s: Setup): void {
   // An empty line is no one, unless a schedule would go with it.
   const rows = s.rows.map((r) => ({ ...r, name: r.name.trim() })).filter((r) => r.name || hasWeeks(r.from))
   const names = rows.map((r) => r.name.toLowerCase())
-  const problem = rows.length < 2 ? 'Add at least two names.'
-    : names.includes('') ? 'Everyone with a schedule needs a name.'
-    : new Set(names).size < names.length ? 'Two people have the same name. Add a last name or an initial.'
+  const problem = rows.length < 2 ? t.needTwo
+    : names.includes('') ? t.needName
+    : new Set(names).size < names.length ? t.sameName
     : ''
   if (problem) {
     s.message = problem
@@ -370,7 +389,7 @@ function savePeople(s: Setup): void {
 
 async function cancelPeople(s: Setup): Promise<void> {
   const changed = JSON.stringify(s.rows) !== JSON.stringify(openSetup().rows)
-  if (!changed || (await askToDiscard('The names and schedules you saved stay as they were.'))) leaveSetup('back')
+  if (!changed || (await askToDiscard(t.keepsPeople))) leaveSetup('back')
 }
 
 function leaveSetup(side: 'next' | 'back'): void {
@@ -411,18 +430,18 @@ function openSources(who: Who, problem = ''): void {
     `<button class="source" data-act="${act}" data-who="${who}">${sourceIcons[act]}<span><strong>${title}</strong><small>${text}</small></span></button>`
   draft = null
   sheet.innerHTML = `<div class="sheet">
-    <div class="bar"><h2 id="sheet-title">Add to ${possessive(who)} schedule</h2><button class="quiet" data-act="close">Cancel</button></div>
+    <div class="bar"><h2 id="sheet-title">${t.addTo(ownerOf(who))}</h2><button class="quiet" data-act="close">${t.cancel}</button></div>
     ${problem ? `<p class="notice" role="alert">${esc(problem)}</p>` : ''}
     <div class="sources">
-      ${source('upload', 'Screenshot', 'Work rota, shift list or calendar')}
-      ${source('calendar', 'Calendar file', 'An .ics or .zip file from Google, Apple or Outlook')}
-      ${source('manual', 'Type it in', 'Add busy hours by hand')}
+      ${source('upload', t.screenshot, t.screenshotText)}
+      ${source('calendar', t.calendarFile, t.calendarFileText)}
+      ${source('manual', t.typeIn, t.typeInText)}
     </div>
-    <details class="help"><summary>How do I get a calendar file?</summary><ul>
-      <li><strong>Google:</strong> on a computer, open Google Calendar’s Settings, then Import &amp; export, then Export.</li>
-      <li><strong>Apple:</strong> on a Mac, pick the calendar in Calendar, then File, Export, Export.</li>
-      <li><strong>Outlook:</strong> save the calendar as an iCalendar (.ics) file.</li></ul></details>
-    <p class="privacy">Everything is read on this device. Only the hours are kept from a calendar, not the event names.</p>
+    <details class="help"><summary>${t.calendarHelp}</summary><ul>
+      <li><strong>Google:</strong> ${t.calendarGoogle}</li>
+      <li><strong>Apple:</strong> ${t.calendarApple}</li>
+      <li><strong>Outlook:</strong> ${t.calendarOutlook}</li></ul></details>
+    <p class="privacy">${t.calendarPrivacy}</p>
   </div>`
   if (!sheet.open) sheet.showModal()
 }
@@ -433,22 +452,22 @@ async function readCalendar(who: Who, file: Blob): Promise<void> {
   try {
     const result = parseCalendar(await calendarTexts(file), from, weekCount)
     if (!sheet.open) return
-    if (!result) return openSources(who, 'This isn’t a calendar file. Choose an .ics file, or the .zip from Google Calendar.')
-    if (!result.weeks.length) return openSources(who, `There’s nothing in this calendar up to ${until}. Is it the right one?`)
+    if (!result) return openSources(who, t.notCalendar)
+    if (!result.weeks.length) return openSources(who, t.emptyCalendar(until))
     const d = openDraft(who, { weeks: result.weeks, shots: [], adding: true }, today())
     // Reading the file was work too, even before anything is changed.
     d.start = ''
     const { unreadable, unknownZones } = result
     d.message = [
-      result.weeks.length < weekCount ? `Read up to ${until}. Weeks with nothing in them are left out, since they may not be filled in yet.` : '',
-      unreadable.length ? `I couldn’t work out the dates of ${listed(unreadable.map((name) => `“${name}”`))}, so check the days marked below.` : '',
-      unknownZones.length ? `I don’t know the time zone ${listed(unknownZones.map((name) => `“${name}”`))}, so its hours are as written. Check them if it isn’t yours.` : '',
+      result.weeks.length < weekCount ? t.readUpTo(until) : '',
+      unreadable.length ? t.unreadableEvents(unreadable.map((name) => name || t.anEvent)) : '',
+      unknownZones.length ? t.unknownZones(unknownZones) : '',
     ].filter(Boolean).join(' ')
     renderSheet()
     sheet.querySelector('.sheet')?.classList.add('next')
   } catch (error) {
     console.error(error)
-    if (sheet.open) openSources(who, 'I couldn’t open this file. Try exporting the calendar again.')
+    if (sheet.open) openSources(who, t.calendarFailed)
   }
 }
 
@@ -470,7 +489,7 @@ const contents = (d: Draft): string => JSON.stringify([d.weeks, d.shots.map((s) 
 async function closeSheet(): Promise<void> {
   const d = draft
   if (d && d.reading === null && contents(d) !== d.start) {
-    const kept = state.people[d.who]!.weeks.length ? `${scheduleOf(d.who)} stays as you last saved it.` : 'Nothing here has been saved yet.'
+    const kept = state.people[d.who]!.weeks.length ? t.keepsSchedule(ownerOf(d.who)) : t.notSavedYet
     if (!(await askToDiscard(kept))) return
   }
   sheet.close()
@@ -479,12 +498,11 @@ async function closeSheet(): Promise<void> {
 async function deleteSchedule(who: Who): Promise<void> {
   const { name, weeks, shots } = state.people[who]!
   const images = shots.filter((s) => s.image).length
-  const lost = [plural(weeks.length, 'week'), ...(images ? [plural(images, 'screenshot')] : [])]
   const yes = await ask({
-    title: `Delete ${possessive(who)} schedule?`,
-    text: `This deletes ${listed(lost)} from this device and can’t be undone. ${name ? `${nameTag(who)}’s name` : 'The person'} and everyone else’s schedules stay.`,
-    yes: 'Delete schedule',
-    no: 'Keep it',
+    title: t.deleteScheduleTitle(ownerOf(who)),
+    text: t.deleteScheduleText(ownerOf(who), weeks.length, images),
+    yes: t.deleteSchedule,
+    no: t.keepIt,
     deletes: true,
   })
   if (!yes) return
@@ -496,15 +514,15 @@ async function deleteSchedule(who: Who): Promise<void> {
 
 async function deleteEverything(): Promise<void> {
   const yes = await ask({
-    title: 'Delete everything?',
-    text: 'All names, schedules, screenshots and settings are deleted from this device. This can’t be undone.',
-    yes: 'Delete everything',
-    no: 'Keep it',
+    title: t.deleteAllTitle,
+    text: t.deleteAllText,
+    yes: t.deleteAll,
+    no: t.keepIt,
     deletes: true,
   })
   if (!yes) return
   if (!clear()) {
-    notice = 'This browser didn’t let me delete anything. Try clearing this site’s data in the browser’s settings.'
+    notice = t.deleteFailed
     render()
     return scrollTo({ top: 0 })
   }
@@ -542,9 +560,9 @@ function summary(d: Draft): string {
   const kept = keptShifts(d)
   const added = d.weeks.flatMap((w) => w.shifts)
   const fresh = added.filter((s) => !kept.some((k) => sameShift(k, s)))
-  if (!added.length) return 'Nothing to add yet.'
+  if (!added.length) return t.nothingToAdd
   const clash = fresh.some((s) => kept.some((k) => k.day === s.day && k.start < s.end && s.start < k.end))
-  return `${counted(added)} here, ${fresh.length || 'none'} new. ${clash ? 'Some overlap hours you already have. If the schedule changed, replace instead.' : 'What you already have stays.'}`
+  return t.summary(counted(added), fresh.length, clash)
 }
 
 const namesOf = (shot: Shot | undefined): string[] => (shot?.table ? tableNames(shot.table, shot.readOn) : [])
@@ -568,11 +586,11 @@ async function usePage(d: Draft, shot: Shot, page: PageRead): Promise<void> {
   if (view?.guessedMonth) view = readCalendarView([...page.words, ...(await page.hebrewHeading())], page.pixels, shot.readOn) ?? view
   const weeks = view?.weeks ?? parseList(page.text, shot.readOn) ?? readEventList(page.text, shot.readOn)
   if (!weeks) {
-    d.message = 'I couldn’t find any hours in this image. For a calendar, try its week view with the dates and hours showing. You can also add them by hand.'
+    d.message = t.noHours
     return
   }
   useWeeks(d, shot, weeks, shot.readOn)
-  if (view?.guessedMonth) d.message = 'I couldn’t read the month, so check the date under “Week starting”.'
+  if (view?.guessedMonth) d.message = t.guessedMonth
 }
 
 async function readInto(who: Who, file: Blob): Promise<void> {
@@ -596,11 +614,11 @@ async function readInto(who: Who, file: Blob): Promise<void> {
         shot.table = result.table
         shot.picked = names.filter((n) => d.name && sameName(n, d.name))
         applyPicked(d, shot, shot.readOn)
-      } else d.message = 'I couldn’t find the dates in this table. You can add the shifts by hand.'
+      } else d.message = t.noDates
     } else await usePage(d, shot, result)
   } catch (error) {
     console.error(error)
-    d.message = 'I couldn’t read this image. Try a PNG or JPEG screenshot, or add the shifts by hand.'
+    d.message = t.imageFailed
   }
   d.reading = null
   if (draft === d) renderSheet()
@@ -613,14 +631,14 @@ function renderSheet(): void {
   const names = d.week.alsoFrom ? [] : namesOf(shot)
   const images = shotsOf(d.week).flatMap((id) => d.shots.find((s) => s.id === id)?.image ?? [])
   const image = images
-    .map((src, i) => `<details class="shot"><summary>Show screenshot${images.length > 1 ? ` ${i + 1}` : ''}</summary><div><img src="${esc(src)}" alt="Uploaded schedule"></div></details>`)
+    .map((src, i) => `<details class="shot"><summary>${t.showScreenshot}${images.length > 1 ? ` ${i + 1}` : ''}</summary><div><img src="${esc(src)}" alt="${t.uploaded}"></div></details>`)
     .join('')
   const needsName = d.adding && names.length > 0 && !shot!.picked.length
   const labels = d.weeks.map((w) => weekLabel(w.weekStart, w.days))
   const replaced = d.adding ? state.people[d.who]!.weeks.filter((w) => daysOf(w).some((day) => d.weeks.some((added) => covers(added, day)))) : []
   let body: string
   if (d.reading !== null) {
-    body = `<div class="reading" role="status"><p>Reading the screenshot. A big table can take up to a minute on a phone.</p>
+    body = `<div class="reading" role="status"><p>${t.reading}</p>
       <progress max="1" value="${d.reading}"></progress></div>`
   } else {
     body = `
@@ -631,20 +649,20 @@ function renderSheet(): void {
       ${hiddenNote(d)}
       ${weekNav('turn', labels, d.weeks.indexOf(d.week))}
       <div class="turn">
-        <label class="field">Week starting <input type="date" data-field="week" value="${dayToIso(d.week.weekStart)}" required></label>
+        <label class="field">${t.weekStarting} <input type="date" data-field="week" value="${dayToIso(d.week.weekStart)}" required></label>
         ${dayList(d)}
       </div>
       <div class="actions">
-        ${d.adding ? '' : '<button class="quiet" data-act="addweek">Add a week</button>'}
-        ${d.weeks.length > 1 ? '<button class="quiet" data-act="dropweek">Remove this week</button>' : ''}
-        ${d.adding ? '' : `<button class="quiet danger" data-act="deleteschedule" data-who="${d.who}">Delete schedule</button>`}
+        ${d.adding ? '' : `<button class="quiet" data-act="addweek">${t.addAWeek}</button>`}
+        ${d.weeks.length > 1 ? `<button class="quiet" data-act="dropweek">${t.removeWeek}</button>` : ''}
+        ${d.adding ? '' : `<button class="quiet danger" data-act="deleteschedule" data-who="${d.who}">${t.deleteSchedule}</button>`}
       </div>`}`
   }
   sheet.innerHTML = `<div class="sheet">
-    <div class="bar"><h2 id="sheet-title">${needsName && d.reading === null ? (d.name ? `Which one is <bdi>${esc(d.name)}</bdi>?` : 'Who is this for?') : scheduleOf(d.who)}</h2>
-      <button class="quiet" data-act="close">Cancel</button></div>
+    <div class="bar"><h2 id="sheet-title">${needsName && d.reading === null ? (d.name ? t.whichOne(`<bdi>${esc(d.name)}</bdi>`) : t.whoFor) : scheduleOf(d.who)}</h2>
+      <button class="quiet" data-act="close">${t.cancel}</button></div>
     ${body}
-    ${d.reading === null && !needsName ? `<button class="primary save" data-act="save">${replaced.length ? (d.replace ? 'Replace and save' : 'Add to schedule') : 'Save schedule'}</button>` : ''}
+    ${d.reading === null && !needsName ? `<button class="primary save" data-act="save">${replaced.length ? (d.replace ? t.replaceAndSave : t.addToSchedule) : t.saveSchedule}</button>` : ''}
   </div>`
 }
 
@@ -652,26 +670,26 @@ function renderSheet(): void {
 function hiddenNote(d: Draft): string {
   const known = d.adding && !d.replace ? state.people[d.who]!.weeks : []
   const spans = (d.week.hidden ?? []).filter((s) => !isKnown(known, s.day)).map((s): Span => [Math.max(s.start, DAY_START), s.end]).filter(isShown)
-  const times = [...new Set(spans.map(([start, end]) => `${clock(start)} to ${endClock(end)}`))]
+  const times = [...new Set(spans.map(timeRange))]
   if (!times.length) return ''
-  return `<div class="notice">${alertIcon}The screenshot doesn’t show ${listed(times)}, so those hours aren’t suggested. Add a screenshot of them too, or:
-    <button class="quiet" data-act="reveal">Free outside the screenshot</button></div>`
+  return `<div class="notice">${alertIcon}${t.hiddenHours(times)}
+    <button class="quiet" data-act="reveal">${t.freeOutside}</button></div>`
 }
 
 function modePicker(d: Draft, replaced: Week[]): string {
   const choice = (mode: string, on: boolean, label: string) => `<button data-act="mode" data-mode="${mode}" aria-pressed="${on}">${label}</button>`
-  return `<div class="mode"><div class="seg${d.replace ? ' second' : ''}" role="group" aria-label="What to do with the schedule you already have">
-      ${choice('add', !d.replace, 'Add')}${choice('replace', d.replace, 'Replace')}</div>
+  return `<div class="mode"><div class="seg${d.replace ? ' second' : ''}" role="group" aria-label="${t.modeLabel}">
+      ${choice('add', !d.replace, t.add)}${choice('replace', d.replace, t.replace)}</div>
     ${d.replace
-      ? `<p class="notice" role="status">Saving replaces what you already have for ${listed(replaced.map((w) => weekLabel(w.weekStart, w.days)))}.</p>`
+      ? `<p class="notice" role="status">${t.savingReplaces(replaced.map((w) => weekLabel(w.weekStart, w.days)))}</p>`
       : `<p class="hint" role="status" data-summary>${summary(d)}</p>`}</div>`
 }
 
 function namePicker(d: Draft, names: string[], picked: string[]): string {
   const hint = picked.length
-    ? 'If the name shows up with more than one spelling, tap each of them.'
-    : `Tap ${d.name ? possessive(d.who) : 'the right'} name. If it shows up with more than one spelling, tap each of them.`
-  return `<fieldset class="names"><legend>Names in this table</legend><p>${hint}</p>${names
+    ? t.spellings
+    : t.tapName(d.name ? ownerOf(d.who) : undefined)
+  return `<fieldset class="names"><legend>${t.namesInTable}</legend><p>${hint}</p>${names
     .map((n) => `<button data-act="pick" data-name="${esc(n)}" aria-pressed="${picked.includes(n)}"><bdi>${esc(n)}</bdi></button>`)
     .join('')}</fieldset>`
 }
@@ -684,26 +702,26 @@ function dayList(d: Draft): string {
       s.day !== day || kept.some((k) => sameShift(k, s))
         ? []
         : [
-            `${kept.length ? '<span class="tag new">New</span>' : ''}<div class="shift"><input type="time" value="${clock(s.start)}" data-index="${index}" data-edge="start" aria-label="${longDay(day)} start" required>
-            <span>to</span><input type="time" value="${clock(s.end)}" data-index="${index}" data-edge="end" aria-label="${longDay(day)} end" required>
-            <button class="quiet" data-act="remove" data-index="${index}" aria-label="Remove ${longDay(day)} ${clock(s.start)} shift">Remove</button></div>`,
+            `${kept.length ? `<span class="tag new">${t.isNew}</span>` : ''}<div class="shift"><input type="time" value="${clock(s.start)}" data-index="${index}" data-edge="start" aria-label="${t.startOf(longDay(day))}" required>
+            <span>${t.to}</span><input type="time" value="${clock(s.end)}" data-index="${index}" data-edge="end" aria-label="${t.endOf(longDay(day))}" required>
+            <button class="quiet" data-act="remove" data-index="${index}" aria-label="${t.removeShift(longDay(day), clock(s.start))}">${t.remove}</button></div>`,
           ],
     )
-    const already = kept.filter((k) => k.day === day).map((k) => `<p class="kept">${clock(k.start)} to ${clock(k.end)} <small>Already there</small></p>`)
+    const already = kept.filter((k) => k.day === day).map((k) => `<p class="kept">${t.range(clock(k.start), clock(k.end))} <small>${t.alreadyThere}</small></p>`)
     rows.unshift(...already)
     const unread = isUnclear([d.week], day)
     const stillUnread = d.adding && !d.replace && isUnclear(state.people[d.who]!.weeks, day)
     const add = (label: string, style: string) =>
-      `<button class="${style}" data-act="add" data-day="${day}" aria-label="${label} on ${longDay(day)}">${label}</button>`
+      `<button class="${style}" data-act="add" data-day="${day}" aria-label="${t.on(label, longDay(day))}">${label}</button>`
     const problem = shotOf(d)?.table
-      ? `The name is on this day${rows.length ? ' again, but those' : ', but the'} hours couldn’t be read.`
-      : `There may be ${rows.length ? 'more' : 'something'} on this day that couldn’t be read.`
+      ? t.unreadName(rows.length > 0)
+      : t.unreadMaybe(rows.length > 0)
     const settleRow = `<p class="notice">${alertIcon}${problem}</p>
-      <div class="actions">${add('Add hours', 'primary')}
-      <button class="quiet" data-act="settle" data-day="${day}">${rows.length ? 'Nothing else' : 'Free that day'}</button></div>`
+      <div class="actions">${add(t.addHours, 'primary')}
+      <button class="quiet" data-act="settle" data-day="${day}">${rows.length ? t.nothingElse : t.freeThatDay}</button></div>`
     return `<li data-day="${day}"><div class="dayhead"><strong>${longDay(day)}</strong> <small>${shortDate(day)}</small>
-      ${unread ? '' : add('Add shift', 'quiet')}</div>
-      ${rows.join('') || (unread ? '' : `<p class="off">${stillUnread ? 'Hours still missing' : 'Free'}</p>`)}
+      ${unread ? '' : add(t.addShift, 'quiet')}</div>
+      ${rows.join('') || (unread ? '' : `<p class="off">${stillUnread ? t.stillMissing : t.freeDay}</p>`)}
       ${unread ? settleRow : ''}</li>`
   }).join('')}</ul>`
 }
@@ -734,7 +752,7 @@ function moveWeek(d: Draft, by: number): void {
   const taken = d.weeks.filter((w) => !moving.includes(w)).flatMap(daysOf)
   d.message = ''
   if (moving.flatMap(daysOf).some((day) => taken.includes(day + by))) {
-    d.message = 'Another week already covers those dates.'
+    d.message = t.weekTaken
     return
   }
   for (const week of moving) {
@@ -749,6 +767,7 @@ function moveWeek(d: Draft, by: number): void {
 let uploadFor: Who = 0
 
 function act(button: HTMLElement): void {
+  if (button.dataset.act === 'language') return switchLanguage()
   if (setup) return actOnPeople(setup, button)
   const who: Who = Number(button.dataset.who)
   const d = draft
@@ -861,7 +880,7 @@ function act(button: HTMLElement): void {
   renderSheet()
 }
 
-const saveState = () => (save(state) ? '' : 'This browser’s storage is full, so changes will be lost when you close the page.')
+const saveState = () => (save(state) ? '' : t.storageFull)
 
 function persist(): void {
   notice = saveState()
@@ -939,4 +958,5 @@ calendarInput.addEventListener('change', () => {
   if (file) void readCalendar(uploadFor, file)
 })
 
+applyLanguage()
 render()
