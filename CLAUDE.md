@@ -47,12 +47,16 @@ which file does what.
 - Losing work (0.7.0): Cancel asks, only when something changed or was just
   read. Chosen over closing at once with an Undo pill. Deleting always asks
   and says what stays.
+- Hebrew (0.8.0): time runs from the right, like the text. Chosen over
+  keeping the English direction. Texts live in `src/text.ts`, with no
+  gendered forms aimed at the reader. "Discard" is "leave without saving",
+  since "ביטול" is already Cancel.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
+1. Arabic, on the right-to-left layout. Reading Arabic names is separate.
 2. Offline use.
 3. Design polish: softer transitions, styled time and date fields, wide windows.
 4. Idea: share the best time as a message.

@@ -1,4 +1,5 @@
 /** Finds and ranks the times when everyone is free. */
+import type { DayPart } from './text.ts'
 import { DAY_MINUTES, type Day, type Shift } from './schedule.ts'
 import { sharedDays, type Week } from './weeks.ts'
 
@@ -141,7 +142,7 @@ export function freeCounts(busy: Span[][]): { span: Span; count: number }[] {
   return parts
 }
 
-export function describeWindow({ start, end }: Pick<Window, 'start' | 'end'>): string {
+export function describeWindow({ start, end }: Pick<Window, 'start' | 'end'>): DayPart {
   if (start <= 10 * 60 && end >= 23 * 60) return 'all day'
   if (end - Math.max(start, EVENING_START) >= 120) return start >= 21 * 60 ? 'late evening' : 'evening'
   if (start >= 20 * 60) return 'late evening'
