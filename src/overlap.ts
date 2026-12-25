@@ -1,10 +1,6 @@
 /** Finds and ranks the times when two people are both free. */
 import { DAY_MINUTES, type Day, type Shift } from './schedule.ts'
-
-export interface Week {
-  weekStart: Day
-  shifts: Shift[]
-}
+import { sharedDays, type Week } from './weeks.ts'
 
 export interface Options {
   /** Shortest meeting worth suggesting, in minutes. */
@@ -25,7 +21,6 @@ export interface Window {
   score: number
 }
 
-export const WEEK_DAYS = 7
 export const DAY_START = 9 * 60
 export const DAY_END = DAY_MINUTES
 export const EVENING_START = 18 * 60
@@ -74,23 +69,22 @@ function score(start: number, end: number): number {
   )
 }
 
-/** Days both schedules cover. A day missing from one of them is unknown, not free. */
-export function sharedDays(a: Week, b: Week): Day[] {
-  const from = Math.max(a.weekStart, b.weekStart)
-  const to = Math.min(a.weekStart, b.weekStart) + WEEK_DAYS
-  return Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i)
-}
+/** Someone works this day but the hours are unknown, so it can't be suggested. */
+export const isUnclear = (weeks: Week[], day: Day): boolean => weeks.some((w) => w.unclear.includes(day))
 
 function earliest(day: Day, now: Options['now']): number {
   if (!now || day > now.day) return 0
   return day < now.day ? Infinity : Math.ceil(now.minute / 15) * 15
 }
 
-/** Shared free windows, best first. */
-export function rankWindows(a: Week, b: Week, options: Options): Window[] {
-  return sharedDays(a, b)
+/** Shared free windows in the week starting on `page`, best first. */
+export function rankWindows(a: Week[], b: Week[], page: Day, options: Options): Window[] {
+  // Shifts of other weeks count too: a Saturday night shift reaches into Sunday.
+  const shifts = [a, b].map((weeks) => weeks.flatMap((w) => w.shifts)) as [Shift[], Shift[]]
+  return sharedDays(a, b, page)
+    .filter((day) => !isUnclear(a, day) && !isUnclear(b, day))
     .flatMap((day) =>
-      freeSpans([...busySpans(a.shifts, day, options.buffer), ...busySpans(b.shifts, day, options.buffer)])
+      freeSpans([...busySpans(shifts[0], day, options.buffer), ...busySpans(shifts[1], day, options.buffer)])
         .map(([start, end]): Span => [Math.max(start, earliest(day, options.now)), end])
         .filter(([start, end]) => end - start >= options.minLength)
         .map(([start, end]) => ({ day, start, end, score: score(start, end) })),

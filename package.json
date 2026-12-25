@@ -1,7 +1,7 @@
 {
   "name": "overlap",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,8 +11,10 @@
     "ocr": "node scripts/copy-ocr.mjs",
     "predev": "npm run ocr",
     "prebuild": "npm run ocr",
-    "predeploy": "npm test && npm run build",
-    "deploy": "scripts/deploy.sh"
+    "lint": "oxlint --deny-warnings",
+    "check:version": "node scripts/check-version.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "npm run check:version && npm run lint && npm test && npm run build"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^5.3.1",
@@ -22,6 +24,8 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/heb": "^1.0.0",
     "@types/node": "^26.6.12",
+    "oxlint": "^1.99.0",
+    "playwright-core": "^1.66.1",
     "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

@@ -1,12 +1,6 @@
 /** Turns OCR text into shifts. */
-import { makeShift, sundayOf, toDay, uniqueShifts, fromDay, type Day, type Shift } from './schedule.ts'
-
-export interface ParsedWeek {
-  weekStart: Day
-  shifts: Shift[]
-  /** Days where the person appears but no hours could be read. */
-  unclear: Day[]
-}
+import { makeShift, toDay, uniqueShifts, fromDay, type Day, type Shift } from './schedule.ts'
+import { weeksFromShifts, weeksFromTable, type Week } from './weeks.ts'
 
 /** OCR of a ruled table: the same cells read once as Hebrew text and once as digits only. */
 export interface TableText {
@@ -40,7 +34,7 @@ function findDate(s: string, near: Day): Day | null {
 }
 
 /** A personal shift list: a date, then the hours worked that day. */
-export function parseList(text: string, near: Day): ParsedWeek | null {
+export function parseList(text: string, near: Day): Week[] | null {
   const shifts: Shift[] = []
   let day: Day | null = null
   for (const line of text.split('\n')) {
@@ -48,9 +42,7 @@ export function parseList(text: string, near: Day): ParsedWeek | null {
     const range = findRange(line)
     if (range && day !== null) shifts.push(makeShift(day, ...range))
   }
-  if (shifts.length === 0) return null
-  const sorted = uniqueShifts(shifts)
-  return { weekStart: sundayOf(sorted[0]!.day), shifts: sorted, unclear: [] }
+  return shifts.length ? weeksFromShifts(uniqueShifts(shifts)) : null
 }
 
 // ---- Names ----
@@ -138,7 +130,7 @@ export function tableNames(table: TableText, near: Day): string[] {
   return found.sort((a, b) => b.count - a.count).map((f) => f.name)
 }
 
-export function parseTable(table: TableText, names: string[], near: Day): ParsedWeek | null {
+export function parseTable(table: TableText, names: string[], near: Day): Week[] | null {
   const days = columnDays(table, near)
   if (!days) return null
   const shifts: Shift[] = []
@@ -163,6 +155,6 @@ export function parseTable(table: TableText, names: string[], near: Day): Parsed
       unclear.add(day)
     })
   })
-  const weekStart = Math.min(...days.filter((d) => d !== null))
-  return { weekStart, shifts: uniqueShifts(shifts), unclear: [...unclear].sort((a, b) => a - b) }
+  const dated = days.filter((d) => d !== null)
+  return weeksFromTable(Math.min(...dated), Math.max(...dated), uniqueShifts(shifts), [...unclear].sort((a, b) => a - b))
 }

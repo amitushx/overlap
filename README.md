@@ -21,11 +21,13 @@ Photos taken at an angle and tables without grid lines are not supported.
 - An hour between 18:00 and 23:00 counts four times as much as an afternoon hour.
 - Travel time (30 minutes by default) is kept clear on both sides of each shift.
 - After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
+- Every week in a screenshot is kept, and arrows move between them. A new screenshot replaces only the weeks it covers.
 - Only days covered by both schedules are compared.
+- A day whose hours couldn't be read is striped and never suggested until you add the hours or mark it free.
 
 ## Privacy
 
-Screenshots are read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), using an engine and language files served with the app. Screenshots and shifts are stored in that browser's `localStorage` and are not sent anywhere.
+Screenshots are read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), using an engine and language files served with the app. Screenshots and shifts are stored in that browser's `localStorage` and are not sent anywhere. If storage fills up, the oldest screenshots are dropped and the shifts are kept.
 
 A team rota contains other people's names. Keep real screenshots out of this repository; the `private/` folder is ignored by git for local testing.
 
@@ -36,7 +38,11 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages. `npm run deploy` tests, builds and publishes to the `gh-pages` branch.
+`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages.
+
+`npm run check` runs what CI runs, except the page test: `npm run smoke` opens the built site in Chrome and reads two made-up screenshots.
+
+Merging to `main` runs the checks, publishes to GitHub Pages and tests the live site. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 | File | Role |
 | --- | --- |
@@ -44,5 +50,6 @@ npm run dev
 | `src/reader.ts` | Runs OCR on a screenshot |
 | `src/parse.ts` | Turns OCR text into shifts |
 | `src/overlap.ts` | Finds and ranks shared free time |
+| `src/weeks.ts` | Splits, merges and pages through weeks |
 | `src/store.ts` | Saves to `localStorage` |
 | `src/main.ts` | The interface |

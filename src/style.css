@@ -12,6 +12,7 @@
   --action: #4a2bd6;
   --warn: #fff0c9;
   --warn-ink: #5b4100;
+  --spring: linear(0, 0.33 12%, 0.72 26%, 0.93 38%, 1.01 50%, 1.02 60%, 1.005 78%, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -56,6 +57,17 @@ button { min-height: 44px; border: 0; border-radius: 10px; padding: 0.5rem 1rem;
 .quiet { background: none; color: var(--action); padding-inline: 0.5rem; }
 input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0.4rem 0.7rem; }
 
+.turn { display: grid; gap: inherit; min-width: 0; }
+.turn.next { --from: 28px; animation: turn 0.5s var(--spring); }
+.turn.back { --from: -28px; animation: turn 0.5s var(--spring); }
+@keyframes turn { from { opacity: 0; transform: translateX(var(--from)); } }
+@media (prefers-reduced-motion: reduce) { .turn { animation: none !important; } }
+.weeks { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+.weeks strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.weeks button { padding: 0; display: grid; place-items: center; }
+.weeks button:disabled { opacity: 0.3; cursor: default; }
+.weeks .icon { width: 1.5rem; height: 1.5rem; }
+
 .hero { display: grid; gap: 0.6rem; padding-block: 0.75rem; }
 .best { background: var(--both); color: var(--on-both); border-radius: 18px; padding: 1.4rem 1.25rem 1.5rem; }
 .best .when { font-size: 1.2rem; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -76,6 +88,12 @@ input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 
 .track i { position: absolute; top: 0; height: 100%; }
 .track .p0 { height: 50%; }
 .track .p1 { top: 50%; height: 50%; }
+/* A 44px tap area around a bar as tall as the others. */
+.unread { padding: 7px 0; margin-block: -7px; min-width: 0; background: none; }
+.unread .track { display: flex; align-items: center; padding-left: 5px; background: repeating-linear-gradient(135deg, var(--warn) 0 7px, var(--line) 7px 14px); }
+.tag { display: flex; align-items: center; gap: 0.3rem; padding: 0 0.5rem; border-radius: 5px; background: var(--warn); color: var(--warn-ink); font-size: 0.8125rem; line-height: 22px; }
+.icon { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.notice .icon { vertical-align: -0.2em; margin-right: 0.35rem; }
 .ticks { position: relative; height: 1.2rem; margin-left: 4rem; font-size: 0.8rem; color: var(--soft); font-variant-numeric: tabular-nums; }
 .ticks span { position: absolute; transform: translateX(-50%); }
 .ticks span:first-child { transform: none; }
@@ -109,8 +127,9 @@ progress { width: 100%; height: 10px; accent-color: var(--action); }
 .shot div { overflow: auto; max-height: 60vh; border-radius: 10px; }
 .shot img { display: block; max-width: none; height: auto; }
 .days li { border-top: 1px solid var(--line); padding: 0.4rem 0 0.7rem; }
-.dayhead { display: flex; align-items: center; gap: 0.4rem; }
+.dayhead { min-height: 44px; display: flex; align-items: center; gap: 0.4rem; }
 .dayhead button { margin-left: auto; }
+.shift + .notice { margin-top: 0.6rem; }
 .off { color: var(--soft); }
 .shift { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; }
 .shift input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }

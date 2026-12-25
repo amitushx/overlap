@@ -1,0 +1,83 @@
+/** Rules for schedules that cover several weeks. */
+import { sundayOf, weekday, type Day, type Shift } from './schedule.ts'
+
+export const WEEK_DAYS = 7
+
+/** Up to seven days in a row that a schedule covers. Days outside it are unknown, not free. */
+export interface Week {
+  weekStart: Day
+  days: number
+  shifts: Shift[]
+  /** Days with work whose hours could not be read, until the user settles them. */
+  unclear: Day[]
+  /** The screenshot it was read from, if any. */
+  shot?: number
+}
+
+export const covers = (week: Week, day: Day): boolean => day >= week.weekStart && day < week.weekStart + week.days
+export const middleOf = (week: Week): Day => week.weekStart + Math.floor((week.days - 1) / 2)
+export const dayRange = (start: Day, days: number): Day[] => Array.from({ length: days }, (_, i) => start + i)
+export const daysOf = (week: Week): Day[] => dayRange(week.weekStart, week.days)
+export const sortWeeks = (weeks: Week[]): Week[] => weeks.toSorted((a, b) => a.weekStart - b.weekStart)
+
+/** The part of a week between two days, both included. */
+const cut = (week: Week, from: Day, to: Day): Week => ({
+  ...week,
+  weekStart: from,
+  days: to - from + 1,
+  shifts: week.shifts.filter((s) => s.day >= from && s.day <= to),
+  unclear: week.unclear.filter((d) => d >= from && d <= to),
+})
+
+/** Sunday to Saturday weeks. A week without shifts is left out: it may be missing, not free. */
+export function weeksFromShifts(shifts: Shift[]): Week[] {
+  return [...new Set(shifts.map((s) => sundayOf(s.day)))]
+    .sort((a, b) => a - b)
+    .map((start) => cut({ weekStart: start, days: WEEK_DAYS, shifts, unclear: [] }, start, start + WEEK_DAYS - 1))
+}
+
+/** Splits a table running from `first` to `last`. A short table still counts as one whole week. */
+export function weeksFromTable(first: Day, last: Day, shifts: Shift[], unclear: Day[]): Week[] {
+  const weeks: Week[] = []
+  for (let start = first; start <= last; start += WEEK_DAYS) {
+    const end = start === first ? start + WEEK_DAYS - 1 : Math.min(last, start + WEEK_DAYS - 1)
+    weeks.push(cut({ weekStart: start, days: WEEK_DAYS, shifts, unclear }, start, end))
+  }
+  return weeks
+}
+
+/** Adds weeks to a schedule. They replace the days they cover and leave every other day alone. */
+export function mergeWeeks(saved: Week[], added: Week[]): Week[] {
+  const kept = saved.flatMap((week) => {
+    const days = daysOf(week).filter((day) => !added.some((w) => covers(w, day)))
+    if (days.length === week.days) return [week]
+    const starts = days.filter((day) => !days.includes(day - 1))
+    const ends = days.filter((day) => !days.includes(day + 1))
+    return starts.map((start, i) => cut(week, start, ends[i]!))
+  })
+  return sortWeeks([...kept, ...added])
+}
+
+/** The days of a page that both schedules cover. */
+export const sharedDays = (a: Week[], b: Week[], page: Day): Day[] =>
+  dayRange(page, WEEK_DAYS).filter((day) => a.some((w) => covers(w, day)) && b.some((w) => covers(w, day)))
+
+/**
+ * First day of each week worth showing. Weeks start on the day the schedules start on,
+ * or on Sunday when they disagree.
+ */
+export function pageStarts(a: Week[], b: Week[]): Day[] {
+  const all = [...a, ...b]
+  const whole = all.filter((w) => w.days === WEEK_DAYS)
+  const firstDays = new Set((whole.length ? whole : all).map((w) => weekday(w.weekStart)))
+  const first = firstDays.size === 1 ? [...firstDays][0]! : 0
+  const shared = a.flatMap(daysOf).filter((day) => b.some((w) => covers(w, day)))
+  const pages = [...all.map(middleOf), ...shared].map((day) => day - ((weekday(day) - first + WEEK_DAYS) % WEEK_DAYS))
+  return [...new Set(pages)].sort((x, y) => x - y)
+}
+
+/** Which week to open for a day, given the day after each one: its own, else the next, else the latest. */
+export function indexFor(ends: Day[], day: Day): number {
+  const i = ends.findIndex((end) => day < end)
+  return i < 0 ? ends.length - 1 : i
+}

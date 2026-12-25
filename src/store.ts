@@ -1,18 +1,24 @@
 /** Everything the app remembers, kept in this browser's localStorage. */
-import type { TableText } from './parse.ts'
+import { parseTable, sameName, tableNames, type TableText } from './parse.ts'
 import type { Day, Shift } from './schedule.ts'
+import { WEEK_DAYS, type Week } from './weeks.ts'
 
-export interface Schedule {
-  weekStart: Day
-  shifts: Shift[]
+/** A screenshot some weeks were read from. */
+export interface Shot {
+  id: number
+  /** The day it was read, which decides the year of dates written without one. */
+  readOn: Day
   image?: string
   /** OCR result of a table, kept so a different name can be picked later. */
   table?: TableText
+  picked: string[]
 }
 
 export interface Person {
   name: string
-  schedule: Schedule | null
+  /** In date order, never overlapping. */
+  weeks: Week[]
+  shots: Shot[]
 }
 
 export interface State {
@@ -23,30 +29,72 @@ export interface State {
 
 const KEY = 'overlap:v1'
 
-export const emptyState = (): State => ({
-  people: [
-    { name: '', schedule: null },
-    { name: '', schedule: null },
-  ],
-  minLength: 120,
-  buffer: 30,
-})
+const emptyPerson = (): Person => ({ name: '', weeks: [], shots: [] })
+export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], minLength: 120, buffer: 30 })
+
+/** How a person was saved before 0.2.0: one week, and before 0.1.1 without its unread days. */
+export interface OldPerson {
+  name: string
+  schedule: { weekStart: Day; shifts: Shift[]; unclear?: Day[]; image?: string; table?: TableText } | null
+}
+
+/** Reads the table again for its unread days. Days where the user has since added a shift are settled. */
+function findUnclear({ name, schedule }: OldPerson): Day[] {
+  const week = schedule?.table && parseTable(schedule.table, [name], schedule.weekStart)?.[0]
+  if (!week) return []
+  // The user may have corrected the week, which moves every day with it.
+  const moved = schedule.weekStart - week.weekStart
+  const countOn = (shifts: Shift[], day: Day) => shifts.filter((s) => s.day === day).length
+  return week.unclear
+    .filter((day) => countOn(schedule.shifts, day + moved) <= countOn(week.shifts, day))
+    .map((day) => day + moved)
+}
+
+export function upgrade(person: Person | OldPerson): Person {
+  if ('weeks' in person) return person
+  const { name, schedule } = person
+  if (!schedule) return { ...emptyPerson(), name }
+  const { weekStart, shifts, image, table } = schedule
+  const week: Week = { weekStart, days: WEEK_DAYS, shifts, unclear: schedule.unclear ?? findUnclear(person) }
+  if (!image && !table) return { name, weeks: [week], shots: [] }
+  const picked = table ? tableNames(table, weekStart).filter((n) => sameName(n, name)) : []
+  return { name, weeks: [{ ...week, shot: 1 }], shots: [{ id: 1, readOn: weekStart, image, table, picked }] }
+}
 
 export function load(): State {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as State | null
-    return saved?.people?.length === 2 ? { ...emptyState(), ...saved } : emptyState()
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    if (saved?.people?.length !== 2) return emptyState()
+    return { ...emptyState(), ...saved, people: saved.people.map(upgrade) }
   } catch {
     return emptyState()
   }
 }
 
-/** Returns false when the browser refused to store it, for example because storage is full. */
+/** The screenshot whose weeks are furthest in the past. */
+function oldestImage(people: Person[]): Shot | undefined {
+  const lastDay = (person: Person, shot: Shot) =>
+    Math.max(...person.weeks.filter((w) => w.shot === shot.id).map((w) => w.weekStart))
+  return people
+    .flatMap((person) => person.shots.filter((s) => s.image).map((shot) => ({ shot, day: lastDay(person, shot) })))
+    .sort((a, b) => a.day - b.day)[0]?.shot
+}
+
+/**
+ * When storage is full, gives up the oldest screenshots to keep every shift.
+ * Returns false when the browser still refused.
+ */
 export function save(state: State): boolean {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state))
-    return true
-  } catch {
-    return false
+  const people = structuredClone(state.people)
+  for (;;) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ ...state, people }))
+      state.people = people
+      return true
+    } catch {
+      const oldest = oldestImage(people)
+      if (!oldest) return false
+      delete oldest.image
+    }
   }
 }

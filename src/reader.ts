@@ -36,7 +36,7 @@ async function startWorker(mode: Mode): Promise<Worker> {
 
 /** Runs OCR over the images with a few workers, keeping results in order. */
 async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () => void): Promise<Reading[]> {
-  const results: Reading[] = new Array(images.length)
+  const results = Array.from<Reading>({ length: images.length })
   const size = Math.min(images.length, 3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
   let next = 0
   await Promise.all(

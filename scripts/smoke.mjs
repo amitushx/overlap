@@ -1,0 +1,133 @@
+// Opens the site in Chrome and uses it: reads two made-up screenshots and checks the result.
+// Tests the build in dist/, or a live site: `smoke.mjs https://example.com/overlap/`.
+// CHROME_PATH picks another Chromium-based browser.
+import assert from 'node:assert/strict'
+import { pathToFileURL } from 'node:url'
+
+const DAY = 86_400_000
+/** Next week's Sunday, so nothing in the test has passed. */
+const now = new Date()
+const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+const sunday = today + (7 - new Date(today).getUTCDay()) * DAY
+const date = (offset) => {
+  const [y, m, d] = new Date(sunday + offset * DAY).toISOString().slice(0, 10).split('-')
+  return `${d}/${m}/${y.slice(2)}`
+}
+
+/** Draws a screenshot in the page, with the app's own font so it looks the same everywhere. */
+async function draw(page, { width, height, lines = [], texts }) {
+  const url = await page.evaluate(
+    async ({ width, height, lines, texts }) => {
+      await document.fonts.load("30px 'Rubik Variable'")
+      const canvas = document.createElement('canvas')
+      Object.assign(canvas, { width, height })
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, width, height)
+      ctx.fillStyle = '#000'
+      for (const line of lines) ctx.fillRect(...line)
+      for (const { text, x, y, size } of texts) {
+        ctx.font = `${size}px 'Rubik Variable'`
+        ctx.fillText(text, x, y)
+      }
+      return canvas.toDataURL('image/png')
+    },
+    { width, height, lines, texts },
+  )
+  return Buffer.from(url.split(',')[1], 'base64')
+}
+
+/** A list of three shifts over two weeks. */
+const list = (page) =>
+  draw(page, {
+    width: 800,
+    height: 700,
+    texts: [date(1), '09:00-17:00', date(8), '10:00-18:00', date(10), '16:00-23:00'].map((text, i) => ({
+      text, x: 60, y: 80 + i * 95, size: 36,
+    })),
+  })
+
+/** A ruled rota of nine days, so it runs into a second week. */
+function rota(page) {
+  const [w, h, days] = [190, 90, 9]
+  const rows = [
+    Array.from({ length: days }, (_, c) => [date(c)]),
+    Array.from({ length: days }, (_, c) => [c % 2 ? 'Daniel' : 'Robert', '09:00-15:00']),
+    Array.from({ length: days }, (_, c) => [c % 2 ? 'Robert' : 'Daniel', '15:00-22:00']),
+  ]
+  const [width, height] = [w * days + 3, h * rows.length + 3]
+  return draw(page, {
+    width,
+    height,
+    lines: [
+      ...Array.from({ length: days + 1 }, (_, c) => [c * w, 0, 3, height]),
+      ...Array.from({ length: rows.length + 1 }, (_, r) => [0, r * h, width, 3]),
+    ],
+    texts: rows.flatMap((row, r) =>
+      row.flatMap((cell, c) => cell.map((text, i) => ({ text, x: c * w + 18, y: r * h + 38 + i * 34, size: 25 }))),
+    ),
+  })
+}
+
+async function upload(page, who, buffer) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.click(`.person [data-act="upload"][data-who="${who}"]`)
+  await (await chooser).setFiles({ name: 'schedule.png', mimeType: 'image/png', buffer })
+  await page.waitForSelector('#sheet .reading', { state: 'detached', timeout: 120_000 })
+}
+
+const saved = (page, who) =>
+  page.evaluate((i) => JSON.parse(localStorage.getItem('overlap:v1')).people[i].weeks, who)
+/** Shifts as [days after the first Sunday, start hour, end hour]. */
+const shifts = (weeks) => weeks.map((w) => w.shifts.map((s) => [s.day - sunday / DAY, s.start / 60, s.end / 60]))
+
+export async function smoke(page, url) {
+  const problems = []
+  page.on('pageerror', (error) => problems.push(`Error on the page: ${error.message}`))
+  page.on('console', (message) => message.type() === 'error' && problems.push(`Console: ${message.text()}`))
+  page.on('requestfailed', (request) => problems.push(`Failed to load: ${request.url()}`))
+  page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} for ${r.url()}`))
+  page.on('request', (request) => {
+    const { protocol, origin } = new URL(request.url())
+    if (/^(https?|wss?):$/.test(protocol) && origin !== new URL(url).origin) problems.push(`Left the site: ${request.url()}`)
+  })
+
+  await page.goto(url)
+  assert.equal(await page.textContent('h1'), 'When are we both free?')
+
+  await upload(page, 0, await list(page))
+  await page.click('[data-act="save"]')
+  assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17]], [[8, 10, 18], [10, 16, 23]]], 'shift list')
+
+  await upload(page, 1, await rota(page))
+  await page.click('[data-act="pick"][data-name="Robert"]')
+  await page.click('[data-act="save"]')
+  const robert = Array.from({ length: 9 }, (_, c) => (c % 2 ? [c, 15, 22] : [c, 9, 15]))
+  assert.deepEqual(shifts(await saved(page, 1)), [robert.slice(0, 7), robert.slice(7)], 'rota')
+
+  // Everything is saved, and the arrows move between the two weeks.
+  await page.reload()
+  assert.equal(await page.textContent('.best h1'), 'Sunday evening')
+  const first = await page.textContent('.weeks strong')
+  await page.click('.weeks [data-side="next"]')
+  assert.notEqual(await page.textContent('.weeks strong'), first)
+
+  assert.deepEqual(problems, [])
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { chromium } = await import('playwright-core')
+  const { preview } = await import('vite')
+  // The live site sits in a folder, so the test does too.
+  const server = process.argv[2] ? null : await preview({ base: '/overlap/', preview: { port: 4199, strictPort: true } })
+  const executablePath = process.env.CHROME_PATH
+  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    await smoke(page, process.argv[2] ?? 'http://localhost:4199/overlap/')
+    console.log('The page works.')
+  } finally {
+    await browser.close()
+    await server?.close()
+  }
+}
