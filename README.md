@@ -22,6 +22,7 @@ Photos taken at an angle and tables without grid lines are not supported.
 - Travel time (30 minutes by default) is kept clear on both sides of each shift.
 - After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
 - Only days covered by both schedules are compared.
+- A day whose hours couldn't be read is striped and never suggested until you add the hours or mark it free.
 
 ## Privacy
 

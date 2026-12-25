@@ -1,6 +1,6 @@
 import '@fontsource-variable/rubik'
 import './style.css'
-import { busySpans, DAY_END, DAY_START, describeWindow, freeSpans, rankWindows, sharedDays, WEEK_DAYS, type Span, type Window } from './overlap.ts'
+import { busySpans, DAY_END, DAY_START, describeWindow, freeSpans, isUnclear, rankWindows, sharedDays, WEEK_DAYS, type Span, type Window } from './overlap.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
 import { readSchedule, toStoredImage } from './reader.ts'
 import { clock, dayToIso, fromDay, isoToDay, makeShift, parseClock, sortShifts, sundayOf, today, type Day } from './schedule.ts'
@@ -15,7 +15,6 @@ interface Draft {
   schedule: Schedule
   names: string[]
   picked: string[]
-  unclear: Day[]
   reading: number | null
   message: string
 }
@@ -50,6 +49,9 @@ function hours(minutes: number): string {
   const m = minutes % 60
   return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ')
 }
+
+/** Outline icon from Tabler Icons (MIT). */
+const alertIcon = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0M12 8v4M12 16h.01"/></svg>'
 
 // ---- Main screen ----
 
@@ -113,6 +115,8 @@ function results(a: Schedule, b: Schedule): string {
     </section>`
   } else if (days.at(-1)! < now.day) {
     hero = `<section class="hero"><h1>That week is over</h1><p>Add new screenshots to plan the next one.</p></section>`
+  } else if (days.some((day) => day >= now.day && (isUnclear(a, day) || isUnclear(b, day)))) {
+    hero = `<section class="hero"><h1>Some hours are missing</h1><p>Check the striped days below to see your times together.</p></section>`
   } else {
     hero = `<section class="hero"><h1>No shared time this long</h1><p>Try a shorter meeting or less travel time below.</p></section>`
   }
@@ -142,9 +146,15 @@ function weekView(a: Schedule, b: Schedule, days: Day[]): string {
     `<i class="${kind}" style="left:${((start - DAY_START) / range) * 100}%;width:${((end - start) / range) * 100}%"></i>`
   const spoken = (spans: Span[]) => spans.map(([s, e]) => `${clock(s)} to ${endClock(e)}`).join(', ') || 'none'
   const rows = days.map((day) => {
+    const label = `<span class="day">${format(day, { weekday: 'short' })} <small>${fromDay(day).getUTCDate()}</small></span>`
+    const unread = ([0, 1] as const).find((who) => isUnclear(who === 0 ? a : b, day))
+    if (unread !== undefined) {
+      return `<li>${label}<button class="unread" data-act="edit" data-who="${unread}" data-day="${day}" aria-label="Check hours on ${longDay(day)}, ${esc(nameOf(unread))}">
+        <span class="track"><span class="tag">${alertIcon}Check hours</span></span></button></li>`
+    }
     const busy = [busySpans(a.shifts, day, state.buffer), busySpans(b.shifts, day, state.buffer)] as const
     const both = freeSpans([...busy[0], ...busy[1]])
-    return `<li><span class="day">${format(day, { weekday: 'short' })} <small>${fromDay(day).getUTCDate()}</small></span>
+    return `<li>${label}
       <span class="track" role="img" aria-label="Both free: ${spoken(both)}">
         ${freeSpans(busy[0]).map(bar('p0')).join('')}${freeSpans(busy[1]).map(bar('p1')).join('')}${both.map(bar('both')).join('')}
       </span></li>`
@@ -167,7 +177,6 @@ function openDraft(who: Who, schedule: Schedule): Draft {
     schedule: structuredClone(schedule),
     names: table ? tableNames(table, today()) : [],
     picked: [],
-    unclear: [],
     reading: null,
     message: '',
   }
@@ -182,6 +191,7 @@ function openDraft(who: Who, schedule: Schedule): Draft {
 const blankSchedule = (who: Who): Schedule => ({
   weekStart: state.people[who === 0 ? 1 : 0].schedule?.weekStart ?? sundayOf(today()),
   shifts: [],
+  unclear: [],
 })
 
 function applyPicked(d: Draft): void {
@@ -189,7 +199,7 @@ function applyPicked(d: Draft): void {
   if (!week) return
   d.schedule.weekStart = week.weekStart
   d.schedule.shifts = week.shifts
-  d.unclear = week.unclear
+  d.schedule.unclear = week.unclear
 }
 
 async function readInto(who: Who, file: Blob): Promise<void> {
@@ -212,7 +222,7 @@ async function readInto(who: Who, file: Blob): Promise<void> {
       } else d.message = 'I couldn’t find the dates in this table. You can add the shifts by hand.'
     } else {
       const week = parseList(result.text, today())
-      if (week) Object.assign(d.schedule, { weekStart: week.weekStart, shifts: week.shifts })
+      if (week) Object.assign(d.schedule, week)
       else d.message = 'I couldn’t find any shifts in this image. You can add them by hand.'
     }
   } catch (error) {
@@ -273,14 +283,33 @@ function dayList(d: Draft): string {
             <button class="quiet" data-act="remove" data-index="${index}" aria-label="Remove ${longDay(day)} ${clock(s.start)} shift">Remove</button></div>`,
           ],
     )
-    return `<li><div class="dayhead"><strong>${longDay(day)}</strong> <small>${shortDate(day)}</small>
-      <button class="quiet" data-act="add" data-day="${day}" aria-label="Add shift on ${longDay(day)}">Add shift</button></div>
-      ${d.unclear.includes(day) ? '<p class="notice">The name is here, but without hours. Check the screenshot.</p>' : ''}
-      ${rows.join('') || '<p class="off">Free</p>'}</li>`
+    const unread = isUnclear(d.schedule, day)
+    const add = (label: string, style: string) =>
+      `<button class="${style}" data-act="add" data-day="${day}" aria-label="${label} on ${longDay(day)}">${label}</button>`
+    const settleRow = `<p class="notice">${alertIcon}${rows.length ? 'The name is on this day again, but those hours couldn’t be read.' : 'The name is on this day, but the hours couldn’t be read.'}</p>
+      <div class="actions">${add('Add hours', 'primary')}
+      <button class="quiet" data-act="settle" data-day="${day}">${rows.length ? 'No other shift' : 'Free that day'}</button></div>`
+    return `<li data-day="${day}"><div class="dayhead"><strong>${longDay(day)}</strong> <small>${shortDate(day)}</small>
+      ${unread ? '' : add('Add shift', 'quiet')}</div>
+      ${rows.join('') || (unread ? '' : '<p class="off">Free</p>')}
+      ${unread ? settleRow : ''}</li>`
   }).join('')}</ul>`
 }
 
 // ---- Events ----
+
+function settle(d: Draft, day: Day): void {
+  d.schedule.unclear = d.schedule.unclear.filter((u) => u !== day)
+}
+
+/** Opens a saved schedule, at one day when the week view asked for it. */
+function edit(who: Who, day?: string): void {
+  openDraft(who, state.people[who].schedule!)
+  const row = day && sheet.querySelector<HTMLElement>(`li[data-day="${day}"]`)
+  if (!row) return
+  row.scrollIntoView({ block: 'center' })
+  row.querySelector<HTMLElement>('[data-act="add"]')?.focus({ preventScroll: true })
+}
 
 let uploadFor: Who = 0
 
@@ -295,7 +324,7 @@ function act(button: HTMLElement): void {
     case 'manual':
       return void openDraft(who, blankSchedule(who))
     case 'edit':
-      return void openDraft(who, state.people[who].schedule!)
+      return edit(who, button.dataset.day)
     case 'close':
       return sheet.close()
   }
@@ -311,15 +340,20 @@ function act(button: HTMLElement): void {
     case 'add': {
       const day = Number(button.dataset.day)
       d.schedule.shifts = sortShifts([...d.schedule.shifts, makeShift(day, 9 * 60, 17 * 60)])
-      d.unclear = d.unclear.filter((u) => u !== day)
+      settle(d, day)
       break
     }
+    case 'settle':
+      settle(d, Number(button.dataset.day))
+      break
     case 'remove':
       d.schedule.shifts.splice(Number(button.dataset.index), 1)
       break
     case 'save': {
-      const { weekStart, shifts } = d.schedule
-      d.schedule.shifts = sortShifts(shifts.filter((s) => s.day >= weekStart && s.day < weekStart + WEEK_DAYS))
+      const { weekStart, shifts, unclear } = d.schedule
+      const inWeek = (day: Day) => day >= weekStart && day < weekStart + WEEK_DAYS
+      d.schedule.shifts = sortShifts(shifts.filter((s) => inWeek(s.day)))
+      d.schedule.unclear = unclear.filter(inWeek)
       state.people[d.who] = { name: d.name.trim(), schedule: d.schedule }
       persist()
       sheet.close()
@@ -364,7 +398,7 @@ sheet.addEventListener('change', (event) => {
       const moved = day - draft.schedule.weekStart
       draft.schedule.weekStart = day
       draft.schedule.shifts = draft.schedule.shifts.map((s) => ({ ...s, day: s.day + moved }))
-      draft.unclear = draft.unclear.map((u) => u + moved)
+      draft.schedule.unclear = draft.schedule.unclear.map((u) => u + moved)
     }
     renderSheet()
   } else if (input.dataset.edge) {

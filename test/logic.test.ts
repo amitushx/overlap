@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { detectGrid } from '../src/grid.ts'
 import { busySpans, describeWindow, rankWindows, sharedDays } from '../src/overlap.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from '../src/parse.ts'
+import { findUnclear } from '../src/store.ts'
 import { clock, dayToIso, toDay } from '../src/schedule.ts'
 
 const near = toDay(2026, 12, 25)
@@ -53,6 +54,24 @@ describe('table screenshots', () => {
   })
 })
 
+describe('unread days in schedules saved before 0.1.1', () => {
+  const table: TableText = {
+    text: [['', 'Sun', 'Mon', 'Tue'], ['1', 'Tamar', 'Tamar', 'Gil']],
+    digits: [['', '27/12', '28/12', '29/12'], ['1', '', '09:00-12:00', '']],
+  }
+  const { weekStart, shifts } = parseTable(table, ['Tamar'], near)!
+  it('finds them again', () => expect(findUnclear({ weekStart, shifts, table }, 'Tamar')).toEqual([sunday]))
+  it('skips a day the user has filled in', () => {
+    const filled = [{ day: sunday, start: 540, end: 1020 }, ...shifts]
+    expect(findUnclear({ weekStart, shifts: filled, table }, 'Tamar')).toEqual([])
+  })
+  it('follows a corrected week', () => {
+    const moved = shifts.map((s) => ({ ...s, day: s.day + 7 }))
+    expect(findUnclear({ weekStart: weekStart + 7, shifts: moved, table }, 'Tamar')).toEqual([sunday + 7])
+  })
+  it('has none without a table', () => expect(findUnclear({ weekStart, shifts }, 'Tamar')).toEqual([]))
+})
+
 describe('names', () => {
   it('forgives final-letter mixups', () => expect(sameName('איתן', 'איתו')).toBe(true))
   it('keeps similar names apart', () => {
@@ -87,6 +106,13 @@ describe('ranking', () => {
   it('only compares days both schedules cover', () => {
     expect(sharedDays(week(), { weekStart: sunday + 5, shifts: [] })).toEqual([sunday + 5, sunday + 6])
     expect(sharedDays(week(), { weekStart: sunday + 7, shifts: [] })).toEqual([])
+  })
+  it('never suggests a day with unread hours, whoever it belongs to', () => {
+    const unread = { ...week(), unclear: [sunday, sunday + 3] }
+    const days = (a: typeof unread, b: typeof unread) => rankWindows(a, b, options).map((w) => w.day - sunday)
+    const clear = { ...week(), unclear: [] }
+    expect(days(unread, clear)).toEqual([1, 2, 4, 5, 6])
+    expect(days(clear, unread)).toEqual([1, 2, 4, 5, 6])
   })
   it('names windows the way people do', () => {
     const name = (s: number, e: number) => describeWindow({ start: s * 60, end: e * 60 })

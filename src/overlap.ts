@@ -4,6 +4,8 @@ import { DAY_MINUTES, type Day, type Shift } from './schedule.ts'
 export interface Week {
   weekStart: Day
   shifts: Shift[]
+  /** Days with work whose hours could not be read. */
+  unclear?: Day[]
 }
 
 export interface Options {
@@ -81,6 +83,9 @@ export function sharedDays(a: Week, b: Week): Day[] {
   return Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i)
 }
 
+/** Someone works this day but the hours are unknown, so it can't be suggested. */
+export const isUnclear = (week: Week, day: Day): boolean => week.unclear?.includes(day) ?? false
+
 function earliest(day: Day, now: Options['now']): number {
   if (!now || day > now.day) return 0
   return day < now.day ? Infinity : Math.ceil(now.minute / 15) * 15
@@ -89,6 +94,7 @@ function earliest(day: Day, now: Options['now']): number {
 /** Shared free windows, best first. */
 export function rankWindows(a: Week, b: Week, options: Options): Window[] {
   return sharedDays(a, b)
+    .filter((day) => !isUnclear(a, day) && !isUnclear(b, day))
     .flatMap((day) =>
       freeSpans([...busySpans(a.shifts, day, options.buffer), ...busySpans(b.shifts, day, options.buffer)])
         .map(([start, end]): Span => [Math.max(start, earliest(day, options.now)), end])
