@@ -1,7 +1,7 @@
 {
   "name": "overlap",
   "private": true,
-  "version": "0.13.1",
+  "version": "0.13.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "ocr": "node scripts/copy-ocr.mjs",
-    "predev": "npm run ocr",
-    "prebuild": "npm run ocr",
+    "icon": "node scripts/icon.mjs",
+    "predev": "npm run ocr && npm run icon",
+    "prebuild": "npm run ocr && npm run icon",
     "lint": "oxlint --deny-warnings",
     "check:version": "node scripts/check-version.mjs",
     "smoke": "node scripts/smoke.mjs",

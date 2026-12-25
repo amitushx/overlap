@@ -50,7 +50,7 @@ npm run dev
 
 `npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages.
 
-`npm run check` runs what CI runs, except the page test: `npm run smoke` opens the built site in Chrome and reads two made-up screenshots.
+`npm run check` runs what CI runs, except the page test: `npm run smoke` opens the built site in Chrome and reads two made-up screenshots. Add `-- --safari` for Safari's engine.
 
 Merging to `main` runs the checks, publishes to GitHub Pages and tests the live site. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
