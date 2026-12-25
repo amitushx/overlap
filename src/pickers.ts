@@ -2,6 +2,7 @@
  * The app's own time, date and preference fields, so they look the same on every device and times are always
  * 24-hour. A choice arrives as a `change` event from the field's input, like it would from the browser's fields.
  */
+import { closePopup, markOption, openPopup } from './motion.ts'
 import { clock, dayToIso, fromDay, isoToDay, monthDays, monthStart, nextMonth, typedTime, weekday, type Day } from './schedule.ts'
 
 interface Words {
@@ -47,7 +48,7 @@ let open: Open | null = null
 let words: () => Words
 
 /** Closes what is open, and says whether anything was. */
-export function closePicker(refocus = false): boolean {
+export function closePicker(refocus = false, chosen = false): boolean {
   if (!open) return false
   const { trigger, popup } = open
   open = null
@@ -57,7 +58,7 @@ export function closePicker(refocus = false): boolean {
   trigger.removeAttribute('aria-activedescendant')
   popup.removeAttribute('id')
   popup.classList.add('closing')
-  setTimeout(() => popup.remove(), 160)
+  closePopup(popup, chosen)
   if (refocus) trigger.focus({ preventScroll: true })
   return true
 }
@@ -79,12 +80,21 @@ function show(trigger: HTMLElement, role: string): HTMLElement {
 
 function choose(value: string): void {
   if (!open) return
-  const { input, trigger } = open
+  const { input, trigger, popup } = open
+  const option = optionsOf(popup).find((o) => o.dataset.value === value)
+  if (option) {
+    popup.querySelector('[aria-selected="true"]')?.setAttribute('aria-selected', 'false')
+    popup.querySelector('.active')?.classList.remove('active')
+    option.setAttribute('aria-selected', 'true')
+    markOption(popup, option)
+  }
   input.value = value
-  closePicker(true)
+  closePicker(true, !!option)
   // Puts a phone's keyboard away.
   if (trigger === input && matchMedia('(pointer: coarse)').matches) input.blur()
   input.dispatchEvent(new Event('change', { bubbles: true }))
+  // The change may have drawn the field again. The list goes on closing under the new one.
+  if (option && !popup.isConnected && input.dataset.setting) document.querySelector(`[data-setting="${input.dataset.setting}"]`)?.parentElement?.append(popup)
 }
 
 /** Opens upwards when there is only room above, clear of the button that stays at the bottom of a schedule. */
@@ -95,6 +105,8 @@ function place(popup: HTMLElement): void {
   const above = (visualViewport?.height ?? innerHeight) - covered - bottom < needed && top >= needed
   popup.classList.toggle('above', above)
   if (!above) popup.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  // After measuring, since it starts small.
+  openPopup(popup)
 }
 
 // ---- Lists ----
@@ -126,6 +138,7 @@ function openList(trigger: HTMLElement): void {
     .map(([value, text], i) => `<div role="option" id="option-${i}" data-value="${value}" aria-selected="${String(value) === current}">${esc(text)}</div>`)
     .join('')
   const selected = popup.querySelector<HTMLElement>('[aria-selected="true"]') ?? undefined
+  if (selected) markOption(popup, selected)
   centre(popup, selected ?? (isTime ? nearest(popup, typedTime(current)) : undefined))
   place(popup)
 }

@@ -75,5 +75,9 @@ which file does what.
   Similar names are listed first but never picked. With only one person of the
   group in the table, their own schedule opens as before. Adding someone new
   from the table was left for later.
+- Motion (0.14.0): one springy feel that passes its mark and settles, on
+  everything. The editor springs up from the bottom. Chosen over a soft glide,
+  over things that stretch as they travel, and over the editor growing out of
+  the card that was tapped.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

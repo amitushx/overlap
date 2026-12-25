@@ -4,11 +4,11 @@ import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans,
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from './parse.ts'
-import { redrawAnswer, redrawCard, redrawDay, redrawNote } from './motion.ts'
+import { redrawCard, redrawDay, redrawMain, redrawNames, redrawNote, unfold } from './motion.ts'
 import { keepOffline, readerKept } from './offline.ts'
 import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
-import { clock, endsNextDay, fromDay, isoToDay, LONG_SHIFT, makeShift, typedTime, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
+import { clock, endsNextDay, fromDay, isoToDay, LONG_SHIFT, makeShift, typedTime, sameShift, sortShifts, sundayOf, today, weekday, type Day, type Shift } from './schedule.ts'
 import { changedElsewhere, clear, emptyPerson, emptyState, KEY, load, MAX_PEOPLE, save, type Person, type Shot } from './store.ts'
 import { matchNames, similarFirst } from './rota.ts'
 import { follow, mergeRows, type Row } from './tabs.ts'
@@ -135,10 +135,10 @@ function weekNav(act: string, labels: string[], index: number): string {
 }
 
 /** Drawing replaces the arrows, so put the focus back, and slide the new week in from its side. */
-function afterTurn(root: HTMLElement, side: string): void {
+function afterTurn(root: HTMLElement, side: string, slides = true): void {
   const arrow = root.querySelector<HTMLButtonElement>(`.weeks [data-side="${side}"]`)
   ;(arrow?.disabled ? root.querySelector<HTMLElement>('.weeks button:enabled') : arrow)?.focus({ preventScroll: true })
-  root.querySelector('.turn')?.classList.add(side)
+  if (slides) root.querySelector('.turn')?.classList.add(side)
 }
 
 // ---- Questions ----
@@ -349,15 +349,15 @@ function weekView(all: Week[][], days: Day[]): string {
     const shared = freeSpans(busy.flat())
     if (pair) {
       return `<li class="row">${label}
-        <span class="track lanes" role="img" aria-label="${t.bothFree(spoken(shared))}">
+        <span class="track lanes" data-track="${weekday(day)}" role="img" aria-label="${t.bothFree(spoken(shared))}">
           ${busy.map((own, who) => lane(who, day, own)).join('')}${shared.map(bar('both')).join('')}
         </span></li>`
     }
     return `<li><button class="row" data-act="day" data-day="${day}" aria-expanded="${openDays.has(day)}" aria-controls="day-${day}"
         aria-label="${t.everyoneFree(`${longDay(day)} ${shortDate(day)}`, spoken(shared))}">${label}
-        <span class="track">${freeCounts(busy).filter((part) => part.count > 1).map((part) => bar(shade(part.count))(part.span)).join('')}</span></button>
+        <span class="track" data-track="${weekday(day)}">${freeCounts(busy).filter((part) => part.count > 1).map((part) => bar(shade(part.count))(part.span)).join('')}</span></button>
       <div class="each" id="day-${day}"><ul>${busy.map((own, who) => `<li class="row"><small>${nameTag(who)}</small>
-        <span class="track" role="img" aria-label="${t.freeAt(spoken(freeSpans(own)))}">${lane(who, day, own)}</span></li>`).join('')}</ul></div></li>`
+        <span class="track" data-track="${weekday(day)}-${who}" role="img" aria-label="${t.freeAt(spoken(freeSpans(own)))}">${lane(who, day, own)}</span></li>`).join('')}</ul></div></li>`
   })
   const ticks = [9, 12, 15, 18, 21, 24].map(
     (h) => `<span style="inset-inline-start:${((h * 60 - DAY_START) / range) * 100}%">${h === 24 ? '00' : String(h).padStart(2, '0')}</span>`,
@@ -741,7 +741,7 @@ function memberResult(d: Draft): string {
 
 /** Draws the list again after one person changed, and keeps the focus. */
 function drawMember(who: Who): void {
-  redrawCard(() => sheet.querySelector(`[data-member="${who}"]`), () => keepFocus(sheet, renderSheet))
+  redrawCard(() => sheet.querySelector(`[data-member="${who}"]`), () => redrawNames(sheet, () => keepFocus(sheet, renderSheet)))
 }
 
 function backToRota(): void {
@@ -759,7 +759,9 @@ function actOnRota(r: Rota, button: HTMLElement): void {
   switch (button.dataset.act) {
     case 'names': {
       const open = button.getAttribute('aria-expanded') !== 'true'
-      for (const other of sheet.querySelectorAll('.member .pick')) other.setAttribute('aria-expanded', String(open && other === button))
+      for (const other of sheet.querySelectorAll('.member .pick')) {
+        unfold(other.closest('.member')!.querySelector<HTMLElement>('.spellings')!, () => other.setAttribute('aria-expanded', String(open && other === button)))
+      }
       return
     }
     case 'spelling': {
@@ -987,8 +989,6 @@ function dayList(d: Draft): string {
 
 // ---- Keeping up ----
 
-const answerBox = () => app.querySelector<HTMLElement>('.columns > div')
-
 /** The day it was when the page last looked. */
 let lastDay = today()
 
@@ -1007,7 +1007,7 @@ function refresh(): void {
 }
 
 /** Draws the main screen again without moving the focus. */
-const redrawInPlace = () => keepFocus(app, () => redrawAnswer(answerBox, () => null, render))
+const redrawInPlace = () => keepFocus(app, () => redrawMain(app, null, render))
 
 function keepFocus(root: HTMLElement, redraw: () => void): void {
   const focused = root.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
@@ -1165,15 +1165,19 @@ function act(button: HTMLElement): void {
       return
     case 'edit':
       return edit(who, button.dataset.day)
-    case 'page':
+    case 'page': {
       viewing = middleOf(blankWeek(pages().starts[Number(button.dataset.to)]!))
-      render()
-      return afterTurn(app, button.dataset.side!)
+      // Between two weeks with hours the bars move. Without them, the page slides.
+      const had = !!app.querySelector('.week')
+      if (had) redrawMain(app, null, render)
+      else render()
+      return afterTurn(app, button.dataset.side!, !had || !app.querySelector('.week'))
+    }
     case 'day': {
       const day = Number(button.dataset.day)
       const open = !openDays.delete(day)
       if (open) openDays.add(day)
-      return button.setAttribute('aria-expanded', String(open))
+      return unfold(button.nextElementSibling as HTMLElement, () => button.setAttribute('aria-expanded', String(open)))
     }
     case 'people':
       setup = openSetup()
@@ -1209,7 +1213,8 @@ function act(button: HTMLElement): void {
       shot.picked = picked
       if (!d.name && shot.picked.length) d.name = name
       applyPicked(d, shot, middleOf(d.week))
-      break
+      redrawNames(sheet, () => keepFocus(sheet, renderSheet))
+      return sheet.querySelector('.turn')?.classList.add('fade')
     }
     case 'add': {
       const day = Number(button.dataset.day)
@@ -1270,7 +1275,7 @@ function saveDraft(d: Draft): void {
 /** Shows the week that was saved. */
 function finishSaving(d: Draft): void {
   viewing = middleOf(d.week)
-  persist()
+  redrawMain(app, null, persist)
   sheet.close()
   scrollTo({ top: 0 })
 }
@@ -1304,7 +1309,7 @@ app.addEventListener('change', (event) => {
   sync()
   state[key] = value
   const field = () => app.querySelector<HTMLElement>(`[data-setting="${key}"] + button`)
-  redrawAnswer(answerBox, field, persist)
+  redrawMain(app, field, persist)
   field()?.focus({ preventScroll: true })
 })
 
