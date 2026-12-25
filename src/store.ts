@@ -1,7 +1,7 @@
 /** Everything the app remembers, kept in this browser's localStorage. */
 import { parseTable, sameName, tableNames, type TableText } from './parse.ts'
 import type { Day, Shift } from './schedule.ts'
-import { WEEK_DAYS, type Week } from './weeks.ts'
+import { shotsOf, WEEK_DAYS, type Week } from './weeks.ts'
 
 /** A screenshot some weeks were read from. */
 export interface Shot {
@@ -76,7 +76,7 @@ export function load(): State {
 /** The screenshot whose weeks are furthest in the past. */
 function oldestImage(people: Person[]): Shot | undefined {
   const lastDay = (person: Person, shot: Shot) =>
-    Math.max(...person.weeks.filter((w) => w.shot === shot.id).map((w) => w.weekStart))
+    Math.max(...person.weeks.filter((w) => shotsOf(w).includes(shot.id)).map((w) => w.weekStart))
   return people
     .flatMap((person) => person.shots.filter((s) => s.image).map((shot) => ({ shot, day: lastDay(person, shot) })))
     .sort((a, b) => a.day - b.day)[0]?.shot

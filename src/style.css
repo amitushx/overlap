@@ -69,7 +69,7 @@ input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 
 .turn.next { --from: 28px; animation: turn 0.5s var(--spring); }
 .turn.back { --from: -28px; animation: turn 0.5s var(--spring); }
 @keyframes turn { from { opacity: 0; transform: translateX(var(--from)); } }
-@media (prefers-reduced-motion: reduce) { .turn, .added, .raised { animation: none !important; } .each { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .turn, .added, .raised, .seg::before { animation: none !important; } .each { transition: none; } }
 .weeks { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
 .weeks strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .weeks button { padding: 0; display: grid; place-items: center; }
@@ -161,6 +161,16 @@ progress { width: 100%; height: 10px; accent-color: var(--action); }
 .names p { width: 100%; color: var(--soft); }
 .names button { background: var(--card); border: 1px solid var(--line); }
 .names button[aria-pressed='true'] { background: var(--action); border-color: var(--action); color: var(--on-both); }
+.mode { display: grid; gap: 0.6rem; }
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: var(--line); }
+.seg::before { content: ''; position: absolute; inset: 3px 50% 3px 3px; border-radius: 9px; background: var(--card); }
+.seg.second::before { inset: 3px 3px 3px 50%; }
+.seg.moved::before { --from: 100%; animation: thumb 0.5s var(--spring); }
+.seg.second.moved::before { --from: -100%; }
+@keyframes thumb { from { transform: translateX(var(--from)); } }
+.seg button { position: relative; background: none; }
+.kept { display: flex; justify-content: space-between; align-items: center; min-height: 36px; font-variant-numeric: tabular-nums; }
+.tag.new { width: fit-content; margin-top: 0.4rem; background: var(--action); color: var(--on-both); }
 .shot summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--action); font-weight: 500; }
 .shot div { overflow: auto; max-height: 60vh; border-radius: 10px; }
 .shot img { display: block; max-width: none; height: auto; }

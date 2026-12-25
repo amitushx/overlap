@@ -37,12 +37,12 @@ async function draw(page, { width, height, lines = [], texts }) {
   return Buffer.from(url.split(',')[1], 'base64')
 }
 
-/** A list of three shifts over two weeks. */
-const list = (page) =>
+/** A list of shifts: a date, then its hours. */
+const list = (page, lines) =>
   draw(page, {
     width: 800,
     height: 700,
-    texts: [date(1), '09:00-17:00', date(8), '10:00-18:00', date(10), '16:00-23:00'].map((text, i) => ({
+    texts: lines.map((text, i) => ({
       text, x: 60, y: 80 + i * 95, size: 36,
     })),
   })
@@ -99,9 +99,18 @@ export async function smoke(page, url) {
   await page.click('[data-act="savepeople"]')
   assert.equal(await page.textContent('h1'), 'When are we both free?')
 
-  await upload(page, 0, await list(page))
+  await upload(page, 0, await list(page, [date(1), '09:00-17:00', date(8), '10:00-18:00', date(10), '16:00-23:00']))
   await page.click('[data-act="save"]')
   assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17]], [[8, 10, 18], [10, 16, 23]]], 'shift list')
+
+  // A second screenshot adds to the first, and repeats nothing.
+  await upload(page, 0, await list(page, [date(1), '09:00-17:00', date(2), '18:00-21:00']))
+  assert.match(await page.textContent('[data-summary]'), /^2 shifts here, 1 new\./)
+  await page.click('[data-mode="replace"]')
+  assert.equal(await page.textContent('[data-act="save"]'), 'Replace and save')
+  await page.click('[data-mode="add"]')
+  await page.click('[data-act="save"]')
+  assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17], [2, 18, 21]], [[8, 10, 18], [10, 16, 23]]], 'added list')
 
   await upload(page, 1, await rota(page))
   await page.click('[data-act="pick"][data-name="Robert"]')

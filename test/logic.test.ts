@@ -4,7 +4,7 @@ import { busySpans, describeWindow, freeCounts, nearMisses, rankWindows } from '
 import { parseList, parseTable, sameName, tableNames, type TableText } from '../src/parse.ts'
 import { emptyPerson, emptyState, load, save, upgrade, type OldPerson, type State } from '../src/store.ts'
 import { clock, dayToIso, toDay } from '../src/schedule.ts'
-import { indexFor, mergeWeeks, pageStarts, sharedDays, weeksFromTable, type Week } from '../src/weeks.ts'
+import { combineWeeks, indexFor, mergeWeeks, pageStarts, sharedDays, weeksFromTable, type Week } from '../src/weeks.ts'
 
 const near = toDay(2026, 12, 25)
 const sunday = toDay(2026, 12, 27)
@@ -96,6 +96,21 @@ describe('several weeks', () => {
     expect(spans(mergeWeeks([block(0, 7, [0, 2])], [block(1, 7, [3])]))).toEqual([[0, 1, [0]], [1, 7, [3]]])
     expect(spans(mergeWeeks([block(0, 7, [0, 3, 6])], [block(2, 3)]))).toEqual([[0, 2, [0]], [2, 3, []], [5, 2, [6]]])
   })
+  it('adds to a schedule without repeating the same hours', () => {
+    const rota = { ...block(0, 7, [1, 3]), shot: 1, unclear: [sunday + 5] }
+    const calendar = { ...block(1, 7, [1, 2, 7]), shot: 2, unclear: [sunday + 4] }
+    const weeks = combineWeeks([rota], [calendar])
+    expect(spans(weeks)).toEqual([[0, 1, []], [1, 7, [1, 2, 3, 7]]])
+    // Hours from elsewhere don't settle a day the rota left unread.
+    expect(weeks[1]).toMatchObject({ unclear: [sunday + 4, sunday + 5], shot: 2, alsoFrom: [1] })
+  })
+  it('keeps different hours on the same day, and typed weeks', () => {
+    const typed = { ...block(0), shifts: [{ day: sunday, start: 600, end: 700 }] }
+    const [week] = combineWeeks([typed], [{ ...block(0, 7, [0]), shot: 1 }])
+    expect(week!.shifts.map((s) => s.start)).toEqual([540, 600])
+    expect(week!.alsoFrom).toEqual([])
+    expect(combineWeeks([typed], [block(7)])).toEqual([typed, block(7)])
+  })
   it('has a page for each week either person has', () => {
     const starts = (a: Week[], b: Week[]) => pageStarts([a, b]).map((d) => d - sunday)
     expect(starts([block(0), block(7)], [block(0), block(21)])).toEqual([0, 7, 21])
@@ -139,6 +154,13 @@ describe('saving', () => {
     expect(save(s)).toBe(true)
     expect(s.people.map((p) => p.shots[0]!.image?.length)).toEqual([undefined, 1000])
     expect(load()).toEqual(JSON.parse(JSON.stringify(s)))
+  })
+  it('knows how old a screenshot is after another was added to its week', () => {
+    stub(1900)
+    const s = state()
+    s.people[1]!.weeks[0] = { ...s.people[1]!.weeks[0]!, shot: 2, alsoFrom: [1] }
+    save(s)
+    expect(s.people.map((p) => p.shots[0]!.image?.length)).toEqual([undefined, 1000])
   })
   it('keeps groups', () => {
     stub(9999)

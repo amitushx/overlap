@@ -44,8 +44,8 @@ export function parseClock(value: string): number | null {
 export const sortShifts = (shifts: Shift[]): Shift[] =>
   shifts.toSorted((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
 
+export const sameShift = (a: Shift, b: Shift): boolean => a.day === b.day && a.start === b.start && a.end === b.end
+
 /** Drops exact repeats, which happen when a screenshot shows the same shift twice. */
 export const uniqueShifts = (shifts: Shift[]): Shift[] =>
-  sortShifts(shifts).filter(
-    (s, i, all) => i === 0 || s.day !== all[i - 1]!.day || s.start !== all[i - 1]!.start || s.end !== all[i - 1]!.end,
-  )
+  sortShifts(shifts).filter((s, i, all) => i === 0 || !sameShift(s, all[i - 1]!))

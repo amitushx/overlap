@@ -21,7 +21,7 @@ Photos taken at an angle and tables without grid lines are not supported.
 - An hour between 18:00 and 23:00 counts four times as much as an afternoon hour.
 - Travel time (30 minutes by default) is kept clear on both sides of each shift.
 - After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
-- Every week in a screenshot is kept, and arrows move between them. A new screenshot replaces only the weeks it covers.
+- Every week in a screenshot is kept, and arrows move between them. A new screenshot adds to what's there without repeating the same hours, or replaces the days it covers if you choose.
 - Only days covered by every schedule are compared.
 - In a group of three or more, it also lists times that suit everyone but one. The week view's colour gets stronger as more people are free; tap a day to see who.
 - A day whose hours couldn't be read is striped and never suggested until you add the hours or mark it free.

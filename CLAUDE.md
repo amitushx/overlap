@@ -35,14 +35,15 @@ which file does what.
 - Groups (0.3.0): names first, then schedules. The week is shaded by how many
   are free, with each person a tap away. Chosen over a lane per person, and
   over lanes for small groups. Two people keep their two lanes.
+- New screenshots (0.4.0): add by default, with Replace for a schedule that
+  changed. An unread day stays unread until the user settles it, even when
+  the added screenshot has hours that day.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. A new screenshot adds to a schedule by default, without repeating hours,
-   with "Replace week" for a changed rota. Then calendar files (.ics), then
-   calendar screenshots.
+1. Calendar files (.ics), then calendar screenshots.
 2. Confirm before Cancel discards edits; a way to delete saved data.
 3. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
 4. Offline use.

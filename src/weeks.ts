@@ -1,5 +1,5 @@
 /** Rules for schedules that cover several weeks. */
-import { sundayOf, weekday, type Day, type Shift } from './schedule.ts'
+import { sundayOf, uniqueShifts, weekday, type Day, type Shift } from './schedule.ts'
 
 export const WEEK_DAYS = 7
 
@@ -12,7 +12,11 @@ export interface Week {
   unclear: Day[]
   /** The screenshot it was read from, if any. */
   shot?: number
+  /** Set once another schedule was added to this week: the screenshots of the earlier ones. */
+  alsoFrom?: number[]
 }
+
+export const shotsOf = (week: Week): number[] => [...(week.shot === undefined ? [] : [week.shot]), ...(week.alsoFrom ?? [])]
 
 export const covers = (week: Week, day: Day): boolean => day >= week.weekStart && day < week.weekStart + week.days
 export const middleOf = (week: Week): Day => week.weekStart + Math.floor((week.days - 1) / 2)
@@ -46,7 +50,7 @@ export function weeksFromTable(first: Day, last: Day, shifts: Shift[], unclear: 
   return weeks
 }
 
-/** Adds weeks to a schedule. They replace the days they cover and leave every other day alone. */
+/** Puts weeks into a schedule. They replace the days they cover and leave every other day alone. */
 export function mergeWeeks(saved: Week[], added: Week[]): Week[] {
   const kept = saved.flatMap((week) => {
     const days = daysOf(week).filter((day) => !added.some((w) => covers(w, day)))
@@ -56,6 +60,24 @@ export function mergeWeeks(saved: Week[], added: Week[]): Week[] {
     return starts.map((start, i) => cut(week, start, ends[i]!))
   })
   return sortWeeks([...kept, ...added])
+}
+
+/**
+ * Adds weeks to a schedule and keeps what was there, without repeating the same hours.
+ * A day stays unread if either says so: the new hours may not be the missing ones.
+ */
+export function combineWeeks(saved: Week[], added: Week[]): Week[] {
+  const combined = added.map((week) => {
+    const before = saved.filter((w) => daysOf(w).some((day) => covers(week, day)))
+    if (!before.length) return week
+    return {
+      ...week,
+      shifts: uniqueShifts([...week.shifts, ...before.flatMap((w) => w.shifts).filter((s) => covers(week, s.day))]),
+      unclear: [...new Set([...week.unclear, ...before.flatMap((w) => w.unclear).filter((day) => covers(week, day))])].sort((a, b) => a - b),
+      alsoFrom: [...new Set([...(week.alsoFrom ?? []), ...before.flatMap(shotsOf)])].filter((id) => id !== week.shot),
+    }
+  })
+  return mergeWeeks(saved, combined)
 }
 
 export const isKnown = (weeks: Week[], day: Day): boolean => weeks.some((w) => covers(w, day))
