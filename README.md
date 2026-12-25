@@ -33,7 +33,7 @@ Photos taken at an angle and tables without grid lines are not supported.
 
 ## Privacy
 
-Screenshots are read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), using an engine and language files served with the app. Calendar files are read in the browser too, and only the hours are kept, not event names. Screenshots and shifts are stored in that browser's `localStorage` and are not sent anywhere. If storage fills up, the oldest screenshots are dropped and the shifts are kept.
+Screenshots are read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), using an engine and language files served with the app. Calendar files are read in the browser too, and only the hours are kept, not event names. Screenshots and shifts are stored in that browser's `localStorage` and are not sent anywhere. If storage fills up, the oldest screenshots are dropped and the shifts are kept. You can delete one person's schedule, or everything, from the app.
 
 A team rota contains other people's names. Keep real screenshots out of this repository; the `private/` folder is ignored by git for local testing.
 

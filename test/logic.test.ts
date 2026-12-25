@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectGrid } from '../src/grid.ts'
 import { busySpans, describeWindow, freeCounts, nearMisses, rankWindows } from '../src/overlap.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from '../src/parse.ts'
-import { emptyPerson, emptyState, load, save, upgrade, type OldPerson, type State } from '../src/store.ts'
+import { clear, emptyPerson, emptyState, load, save, upgrade, type OldPerson, type State } from '../src/store.ts'
 import { clock, dayToIso, toDay } from '../src/schedule.ts'
 import { combineWeeks, indexFor, mergeWeeks, pageStarts, sharedDays, weeksFromTable, type Week } from '../src/weeks.ts'
 
@@ -134,6 +134,7 @@ describe('saving', () => {
     let stored: string | null = null
     vi.stubGlobal('localStorage', {
       getItem: () => stored,
+      removeItem: () => { stored = null },
       setItem: (_: string, value: string) => {
         if (value.length > limit) throw new Error('full')
         stored = value
@@ -167,6 +168,12 @@ describe('saving', () => {
     const s = { ...emptyState(), people: ['Tamar', 'Gil', 'Noa'].map((name) => emptyPerson(name)) }
     save(s)
     expect(load()).toEqual(s)
+  })
+  it('deletes everything', () => {
+    stub(1e6)
+    save(state())
+    expect(clear()).toBe(true)
+    expect(load()).toEqual(emptyState())
   })
   it('leaves everything in place when nothing fits', () => {
     stub(10)

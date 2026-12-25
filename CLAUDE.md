@@ -44,13 +44,15 @@ which file does what.
 - Calendar screenshots (0.6.0): hours outside the picture are unknown (`hidden`
   on a week). Anything on a day that isn't a coloured block leaves the day
   unread. Month views are refused, since they show no hours.
+- Losing work (0.7.0): Cancel asks, only when something changed or was just
+  read. Chosen over closing at once with an Undo pill. Deleting always asks
+  and says what stays.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Confirm before Cancel discards edits; a way to delete saved data.
-2. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
-3. Offline use.
-4. Design polish: softer transitions, styled time and date fields, wide windows.
-5. Idea: share the best time as a message.
+1. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
+2. Offline use.
+3. Design polish: softer transitions, styled time and date fields, wide windows.
+4. Idea: share the best time as a message.

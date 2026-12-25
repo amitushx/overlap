@@ -16,6 +16,8 @@
   --action: #4a2bd6;
   --warn: #fff0c9;
   --warn-ink: #5b4100;
+  --danger: #b3263e;
+  --on-danger: #fff;
   --spring: linear(0, 0.33 12%, 0.72 26%, 0.93 38%, 1.01 50%, 1.02 60%, 1.005 78%, 1);
 }
 @media (prefers-color-scheme: dark) {
@@ -36,6 +38,8 @@
     --action: #a995ff;
     --warn: #453610;
     --warn-ink: #ffe2a0;
+    --danger: #ff8fa0;
+    --on-danger: #3a0a14;
   }
 }
 * { box-sizing: border-box; margin: 0; }
@@ -148,9 +152,21 @@ input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 
 @keyframes added { from { opacity: 0; transform: translateY(-14px); } }
 .stack { display: grid; gap: 0.4rem; }
 .privacy { font-size: 0.875rem; color: var(--soft); }
+.privacy button { display: block; margin-left: -0.5rem; }
+.quiet.danger { color: var(--danger); }
+.primary.danger { background: var(--danger); color: var(--on-danger); }
 
 dialog { border: 0; padding: 0; width: 100%; max-width: 34rem; height: 100dvh; max-height: none; margin: 0 auto; background: var(--page); color: var(--ink); overscroll-behavior: contain; }
 dialog::backdrop { background: rgb(10 8 30 / 0.5); }
+#question { width: calc(100% - 1.5rem); max-width: 25rem; height: fit-content; margin: auto auto calc(0.75rem + env(safe-area-inset-bottom)); padding: 1.25rem; border-radius: 18px; background: var(--card); }
+@media (min-width: 40rem) { #question { margin-block: auto; } }
+#question h2 { font-size: 1.25rem; }
+#question p { margin: 0.35rem 0 1.1rem; color: var(--soft); }
+#question, #question::backdrop { opacity: 0; transition: opacity 0.2s, transform 0.5s var(--spring), display 0.2s allow-discrete, overlay 0.2s allow-discrete; }
+#question { transform: translateY(20px); }
+#question[open], #question[open]::backdrop { opacity: 1; transform: none; }
+@starting-style { #question[open], #question[open]::backdrop { opacity: 0; } #question[open] { transform: translateY(20px); } }
+@media (prefers-reduced-motion: reduce) { #question, #question::backdrop { transition: none; } }
 body:has(dialog[open]) { overflow: hidden; }
 .sheet { display: grid; gap: 1.1rem; padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
 .bar { display: flex; align-items: center; justify-content: space-between; }
