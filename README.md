@@ -37,6 +37,10 @@ Screenshots are read in the browser with [Tesseract.js](https://github.com/napth
 
 A team rota contains other people's names. Keep real screenshots out of this repository; the `private/` folder is ignored by git for local testing.
 
+## Without a connection
+
+After one visit Overlap opens offline. The app itself is kept at once; the screenshot reader (about 5 MB) is kept the first time it's used, Hebrew and English separately. A new version downloads in the background and shows the next time the app is opened.
+
 ## Development
 
 ```bash
@@ -60,6 +64,8 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/zip.ts` | Opens the .zip Google Calendar exports |
 | `src/overlap.ts` | Finds and ranks shared free time |
 | `src/weeks.ts` | Splits, merges and pages through weeks |
+| `src/sw.js` | Keeps the app and the screenshot reader for offline use |
+| `src/offline.ts` | Checks what's already on the device |
 | `src/store.ts` | Saves to `localStorage` |
 | `src/text.ts` | Every text on screen, in English and Hebrew |
 | `src/main.ts` | The interface |

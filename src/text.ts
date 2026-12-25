@@ -130,6 +130,7 @@ const en = {
   addTo: (owner: Owner) => `Add to ${possessive(owner)} schedule`,
   screenshot: 'Screenshot',
   screenshotText: 'Work rota, shift list or calendar',
+  needsConnection: 'Needs a connection the first time',
   calendarFile: 'Calendar file',
   calendarFileText: 'An .ics or .zip file from Google, Apple or Outlook',
   typeIn: 'Type it in',
@@ -152,6 +153,7 @@ const en = {
   guessedMonth: 'I couldn’t read the month, so check the date under “Week starting”.',
   noDates: 'I couldn’t find the dates in this table. You can add the shifts by hand.',
   imageFailed: 'I couldn’t read this image. Try a PNG or JPEG screenshot, or add the shifts by hand.',
+  readerMissing: 'I couldn’t download the screenshot reader. Try again with a connection, or add the shifts by hand.',
   weekTaken: 'Another week already covers those dates.',
 
   nothingToAdd: 'Nothing to add yet.',
@@ -321,6 +323,7 @@ const he: Text = {
   addTo: (owner) => `הוספה לסידור ${of(owner)}`,
   screenshot: 'צילום מסך',
   screenshotText: 'סידור עבודה, רשימת משמרות או יומן',
+  needsConnection: 'בפעם הראשונה צריך חיבור לאינטרנט',
   calendarFile: 'קובץ יומן',
   calendarFileText: 'קובץ ICS או ZIP מ-Google, Apple או Outlook',
   typeIn: 'הקלדה',
@@ -343,6 +346,7 @@ const he: Text = {
   guessedMonth: 'לא הצלחתי לקרוא את החודש, ולכן כדאי לבדוק את התאריך ליד ״תחילת השבוע״.',
   noDates: 'לא מצאתי את התאריכים בטבלה. אפשר להוסיף את המשמרות ביד.',
   imageFailed: 'לא הצלחתי לקרוא את התמונה. אפשר לנסות צילום מסך מסוג PNG או JPEG, או להוסיף את המשמרות ביד.',
+  readerMissing: 'לא הצלחתי להוריד את מה שצריך לקריאת צילומי מסך. אפשר לנסות שוב עם חיבור לאינטרנט, או להוסיף את המשמרות ביד.',
   weekTaken: 'כבר יש שבוע אחר בתאריכים האלה.',
 
   nothingToAdd: 'עוד אין מה להוסיף.',

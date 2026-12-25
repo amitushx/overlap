@@ -51,12 +51,16 @@ which file does what.
   keeping the English direction. Texts live in `src/text.ts`, with no
   gendered forms aimed at the reader. "Discard" is "leave without saving",
   since "ביטול" is already Cancel.
+- Arabic: dropped by Amit (December 2026), no reason given. English and Hebrew
+  only; don't suggest it again.
+- Offline (0.9.0): the 5 MB screenshot reader is kept after its first use.
+  Chosen over downloading it on the first visit, and over a download button.
+  No offline banner, and new versions come quietly. Caches are shared with
+  her other sites on the same address: only ever delete `overlap-` ones.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Arabic, on the right-to-left layout. Reading Arabic names is separate.
-2. Offline use.
-3. Design polish: softer transitions, styled time and date fields, wide windows.
-4. Idea: share the best time as a message.
+1. Design polish: softer transitions, styled time and date fields, wide windows.
+2. Idea: share the best time as a message.

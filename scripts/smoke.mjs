@@ -130,6 +130,16 @@ export async function smoke(page, url) {
   await page.click('[data-act="savepeople"]')
   assert.equal(await page.textContent('h1'), 'When are we both free?')
 
+  // Offline, a screenshot can't be read until the reader has been used once.
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
+  const offline = (off) => page.context().setOffline(off)
+  await offline(true)
+  await page.click('.person [data-act="sources"][data-who="0"]')
+  assert.equal(await page.textContent('.source:disabled small'), 'Needs a connection the first time')
+  await offline(false)
+  await page.waitForSelector('.source[data-act="upload"]:enabled')
+  await page.click('[data-act="close"]')
+
   await upload(page, 0, await list(page, [date(1), '09:00-17:00', date(8), '10:00-18:00', date(10), '16:00-23:00']))
   await page.click('[data-act="save"]')
   assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17]], [[8, 10, 18], [10, 16, 23]]], 'shift list')
@@ -192,6 +202,10 @@ export async function smoke(page, url) {
   assert.equal(await page.textContent('.best p'), 'Best time for all 3')
   await page.click('[data-act="day"]')
   await page.waitForSelector('[aria-expanded="true"] + .each .track')
+  // Offline from here to the end: the app opens again and still reads screenshots.
+  await offline(true)
+  await page.reload()
+  assert.equal(await page.textContent('.best p'), 'Best time for all 3')
   // A calendar screenshot adds events, and hours outside it aren't taken as free.
   await upload(page, 2, await calendar(page))
   assert.match(await page.textContent('[data-summary]'), /^2 events here, 2 new\./)
@@ -245,6 +259,11 @@ export async function smoke(page, url) {
   await page.click('#question [value="yes"]')
   assert.equal(await page.textContent('h1'), 'Who’s meeting?')
   assert.equal(await page.evaluate(() => localStorage.length), 0)
+  const reached = (path) => page.evaluate((p) => fetch(p, { cache: 'no-store' }).then((r) => r.ok, () => false), path)
+  assert.equal(await reached('./ocr/heb.traineddata.gz'), true, 'Hebrew is kept too')
+  const known = problems.length
+  assert.equal(await reached('./sw.js'), false, 'the test really was offline')
+  problems.length = known
 
   assert.deepEqual(problems, [])
 }
