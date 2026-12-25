@@ -68,5 +68,6 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/offline.ts` | Checks what's already on the device |
 | `src/store.ts` | Saves to `localStorage` |
 | `src/pickers.ts` | The time, date and preference fields |
+| `src/motion.ts` | Softens changes on screen |
 | `src/text.ts` | Every text on screen, in English and Hebrew |
 | `src/main.ts` | The interface |

@@ -69,5 +69,4 @@ which file does what.
 
 # Next, one at a time
 
-1. Design polish: softer transitions.
-2. Idea: share the best time as a message.
+1. Idea: share the best time as a message.

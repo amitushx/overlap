@@ -264,6 +264,13 @@ export async function smoke(page, url) {
   await start.press('ArrowDown')
   await start.press('Enter')
   assert.equal(await start.inputValue(), '08:30')
+  // Removing a shift leaves nothing of it behind.
+  const rows = await page.locator('#sheet .shift').count()
+  await page.click('#sheet [data-act="add"]')
+  assert.equal(await page.locator('#sheet .shift').count(), rows + 1)
+  await page.locator('#sheet [data-act="remove"]').first().click()
+  await page.waitForSelector('.ghost', { state: 'detached' })
+  assert.equal(await page.locator('#sheet .shift').count(), rows)
   // The calendar moves the week, and the shifts go with it.
   await page.click('#sheet [data-picker="date"]')
   assert.equal(await page.locator('.calendar .in').count(), 7)
@@ -277,6 +284,7 @@ export async function smoke(page, url) {
   await page.click('.popup [data-value="240"]')
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('overlap:v1')).minLength), 240)
   assert.equal(await page.textContent('#minLength-value'), '4 h')
+  assert.equal(await page.locator('#sheet .sheet').count(), 0, 'a closed schedule is cleared')
 
   // Closing asks only when something would be lost.
   const title = () => page.textContent('#question[open] h2')

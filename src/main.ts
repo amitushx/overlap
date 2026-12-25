@@ -4,6 +4,7 @@ import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans,
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
+import { redrawAnswer, redrawDay } from './motion.ts'
 import { keepOffline, readerKept } from './offline.ts'
 import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
@@ -301,7 +302,7 @@ function weekView(all: Week[][], days: Day[]): string {
   const range = DAY_END - DAY_START
   const bar = (kind: string) => ([from, to]: Span) => {
     const [start, end] = [Math.max(from, DAY_START), Math.min(to, DAY_END)]
-    return `<i class="${kind}" style="inset-inline-start:${((start - DAY_START) / range) * 100}%;width:${((end - start) / range) * 100}%"></i>`
+    return `<i class="${kind}" style="inset-inline-start:${((start - DAY_START) / range) * 100}%;inset-inline-end:${((DAY_END - end) / range) * 100}%"></i>`
   }
   const lane = (who: Who, day: Day, taken: Span[]) =>
     hiddenSpans(all[who]!, day).filter(isShown).map(bar(`p${who} hidden`)).join('') + freeSpans(taken).map(bar(`p${who}`)).join('')
@@ -644,7 +645,9 @@ async function readInto(who: Who, file: Blob): Promise<void> {
     await createImageBitmap(file).then((bitmap) => bitmap.close(), () => delete shot.image)
   }
   d.reading = null
-  if (draft === d) renderSheet()
+  if (draft !== d) return
+  renderSheet()
+  sheet.querySelector('.sheet')?.classList.add('fade')
 }
 
 function failedSheet(d: Draft, retry: boolean, image: string): string {
@@ -765,6 +768,12 @@ function dayList(d: Draft): string {
 
 // ---- Events ----
 
+/** Draws the sheet again after one of its days changed. */
+function drawDay(day: Day, gone: HTMLElement | null = null): void {
+  redrawDay(() => sheet.querySelector(`.days [data-day="${day}"]`), renderSheet, gone)
+  sheet.querySelector<HTMLElement>(`.dayhead [data-act="add"][data-day="${day}"]`)?.focus({ preventScroll: true })
+}
+
 function settle(d: Draft, day: Day): void {
   d.week.unclear = d.week.unclear.filter((u) => u !== day)
 }
@@ -871,17 +880,16 @@ function act(button: HTMLElement): void {
       const day = Number(button.dataset.day)
       d.week.shifts = sortShifts([...d.week.shifts, makeShift(day, 9 * 60, 17 * 60)])
       settle(d, day)
-      break
+      return drawDay(day)
     }
     case 'settle':
       settle(d, Number(button.dataset.day))
-      break
+      return drawDay(Number(button.dataset.day))
     case 'reveal':
       delete d.week.hidden
       break
     case 'remove':
-      d.week.shifts.splice(Number(button.dataset.index), 1)
-      break
+      return drawDay(d.week.shifts.splice(Number(button.dataset.index), 1)[0]!.day, button.closest<HTMLElement>('.shift'))
     case 'mode': {
       const replace = button.dataset.mode === 'replace'
       if (replace === d.replace) return
@@ -950,8 +958,9 @@ app.addEventListener('change', (event) => {
   const key = input.dataset.setting
   if (key !== 'minLength' && key !== 'buffer') return
   state[key] = Number(input.value)
-  persist()
-  app.querySelector<HTMLElement>(`[data-setting="${key}"] + button`)?.focus({ preventScroll: true })
+  const field = () => app.querySelector<HTMLElement>(`[data-setting="${key}"] + button`)
+  redrawAnswer(() => app.querySelector('.columns > div'), field, persist)
+  field()?.focus({ preventScroll: true })
 })
 
 sheet.addEventListener('change', (event) => {
@@ -992,7 +1001,8 @@ sheet.addEventListener('cancel', (event) => {
 
 sheet.addEventListener('close', () => {
   draft = null
-  sheet.innerHTML = ''
+  // Once it has slid away, unless it was opened again.
+  setTimeout(() => sheet.open || (sheet.innerHTML = ''), 400)
 })
 
 fileInput.addEventListener('change', () => {
