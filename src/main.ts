@@ -4,7 +4,8 @@ import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans,
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
-import { readSchedule, toStoredImage, type PageRead } from './reader.ts'
+import { keepOffline, readerKept } from './offline.ts'
+import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
 import { clock, dayToIso, fromDay, isoToDay, makeShift, parseClock, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
 import { clear, emptyPerson, emptyState, load, MAX_PEOPLE, save, type Shot } from './store.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
@@ -425,15 +426,26 @@ function actOnPeople(s: Setup, button: HTMLElement): void {
 
 type Source = keyof typeof sourceIcons
 
+/** Without a connection, screenshots can be read only once the reader is on the device. */
+let readerMissing = false
+
+async function checkReader(): Promise<void> {
+  readerMissing = !navigator.onLine && !(await readerKept('eng'))
+  const button = sheet.querySelector<HTMLButtonElement>('[data-act="upload"]')
+  if (!button || button.disabled === readerMissing) return
+  button.disabled = readerMissing
+  button.querySelector('small')!.textContent = readerMissing ? t.needsConnection : t.screenshotText
+}
+
 function openSources(who: Who, problem = ''): void {
-  const source = (act: Source, title: string, text: string) =>
-    `<button class="source" data-act="${act}" data-who="${who}">${sourceIcons[act]}<span><strong>${title}</strong><small>${text}</small></span></button>`
+  const source = (act: Source, title: string, text: string, off = false) =>
+    `<button class="source" ${off ? 'disabled ' : ''}data-act="${act}" data-who="${who}">${sourceIcons[act]}<span><strong>${title}</strong><small>${text}</small></span></button>`
   draft = null
   sheet.innerHTML = `<div class="sheet">
     <div class="bar"><h2 id="sheet-title">${t.addTo(ownerOf(who))}</h2><button class="quiet" data-act="close">${t.cancel}</button></div>
     ${problem ? `<p class="notice" role="alert">${esc(problem)}</p>` : ''}
     <div class="sources">
-      ${source('upload', t.screenshot, t.screenshotText)}
+      ${source('upload', t.screenshot, readerMissing ? t.needsConnection : t.screenshotText, readerMissing)}
       ${source('calendar', t.calendarFile, t.calendarFileText)}
       ${source('manual', t.typeIn, t.typeInText)}
     </div>
@@ -618,7 +630,7 @@ async function readInto(who: Who, file: Blob): Promise<void> {
     } else await usePage(d, shot, result)
   } catch (error) {
     console.error(error)
-    d.message = t.imageFailed
+    d.message = error instanceof ReaderMissing ? t.readerMissing : t.imageFailed
   }
   d.reading = null
   if (draft === d) renderSheet()
@@ -958,5 +970,10 @@ calendarInput.addEventListener('change', () => {
   if (file) void readCalendar(uploadFor, file)
 })
 
+addEventListener('online', () => void checkReader())
+addEventListener('offline', () => void checkReader())
+
 applyLanguage()
 render()
+keepOffline()
+void checkReader()

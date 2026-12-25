@@ -2,6 +2,11 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.9.0 - 2026-12-25
+
+- Overlap opens and works without a connection after the first visit. Reading screenshots works offline once you've read one.
+- If the screenshot reader can't be downloaded, Overlap says so instead of waiting forever.
+
 ## 0.8.0 - 2026-12-25
 
 - Overlap in Hebrew, right to left. It follows the browser's language, and a link at the top switches.

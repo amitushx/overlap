@@ -1,5 +1,6 @@
 /** Reads a schedule screenshot on this device. Nothing is uploaded. */
 import { createWorker, PSM, type Worker } from 'tesseract.js'
+import { ocrPath, readerKept } from './offline.ts'
 import { detectGrid, type Pixels, type Rect } from './grid.ts'
 import { dateBoxes, type Word } from './calview.ts'
 import type { TableText } from './parse.ts'
@@ -21,7 +22,8 @@ const MAX_SIDE = 3000
 /** Keeps two screenshots comfortably inside the usual 5 MB localStorage limit. */
 const MAX_STORED_BYTES = 1_000_000
 
-const ocrPath = new URL('ocr/', document.baseURI).href
+/** The reader isn't on the device yet and couldn't be downloaded. */
+export class ReaderMissing extends Error {}
 
 interface Reading {
   text: string
@@ -31,11 +33,21 @@ interface Reading {
 type Mode = 'hebrew' | 'digits' | 'latin'
 
 async function startWorker(mode: Mode): Promise<Worker> {
-  const worker = await createWorker(mode === 'hebrew' ? 'heb' : 'eng', 1, {
+  const language = mode === 'hebrew' ? 'heb' : 'eng'
+  // Tesseract never answers when a language can't be downloaded: it only tells its error handler.
+  let fail: (reason: unknown) => void = () => {}
+  const failed = new Promise<never>((_, reject) => (fail = reject))
+  const starting = createWorker(language, 1, {
     workerPath: `${ocrPath}worker.min.js`,
     corePath: ocrPath.replace(/\/$/, ''),
     langPath: ocrPath.replace(/\/$/, ''),
     workerBlobURL: false,
+    // sw.js keeps the languages, so a second copy would only take up space.
+    cacheMethod: 'none',
+    errorHandler: (reason: unknown) => fail(reason),
+  })
+  const worker = await Promise.race([starting, failed]).catch(async (reason) => {
+    throw (await readerKept(language)) ? reason : new ReaderMissing(String(reason))
   })
   await worker.setParameters({
     tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
