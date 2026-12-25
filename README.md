@@ -38,7 +38,11 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages. `npm run deploy` tests, builds and publishes to the `gh-pages` branch.
+`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages.
+
+`npm run check` runs what CI runs, except the page test: `npm run smoke` opens the built site in Chrome and reads two made-up screenshots.
+
+Merging to `main` runs the checks, publishes to GitHub Pages and tests the live site. Versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 | File | Role |
 | --- | --- |

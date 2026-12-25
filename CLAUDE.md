@@ -1,0 +1,44 @@
+# Overlap
+
+A static phone-first web app that finds when two people are both free, from
+screenshots of their work schedules. The README covers how it works and
+which file does what.
+
+# Working here
+
+- TypeScript and Vite, no framework. Rules live in their own files, with
+  tests; `src/main.ts` is only the interface.
+- `npm run check`, then `npm run smoke` (needs Chrome).
+- Every change gets a version in `package.json` and an entry in
+  `CHANGELOG.md`. CI checks that they match.
+- **Merging to `main` publishes the live site.** Say so before merging.
+  Approval to commit covers the commit only, not pushing or merging.
+- Test with made-up names and schedules. Real screenshots stay in
+  `private/`, which git ignores, and never go in tests, issues or commits.
+
+# Rules that must hold
+
+- Unknown is never free. Unread hours, a week missing from a list, and
+  days outside a schedule are left out of suggestions.
+- Never drop shifts silently. Say what saving replaces.
+- Screenshots and shifts never leave the browser. Nothing loads from
+  another site; the page test checks this.
+- Saved data from older versions keeps working (`upgrade` in
+  `src/store.ts`).
+
+# Decisions
+
+- Unread day (0.1.1): a striped row with a "Check hours" label. Chosen over
+  an empty dashed row, and over stripes with a note under the best time.
+- Several weeks (0.2.0): keep them all, with arrows. Chosen over picking
+  one week, and over one long list of all weeks.
+- When storage is full, the oldest screenshot images go first and the
+  shifts stay.
+
+# Next, one at a time
+
+1. Confirm before Cancel discards edits; a way to delete saved data.
+2. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
+3. Offline use.
+4. Design polish: softer transitions, styled time and date fields, wide windows.
+5. Idea: share the best time as a message.
