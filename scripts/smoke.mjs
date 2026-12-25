@@ -394,7 +394,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const executablePath = process.env.CHROME_PATH
   const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
   try {
-    const page = await browser.newPage({ locale: 'en-GB', viewport: { width: 390, height: 844 } })
+    // A context of its own, so the test can open a second tab beside the first.
+    const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 390, height: 844 } })
+    const page = await context.newPage()
     await smoke(page, process.argv[2] ?? 'http://localhost:4199/overlap/')
     console.log('The page works.')
   } finally {
