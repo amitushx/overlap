@@ -93,6 +93,8 @@ input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 
 .swatch.p3, .track .p3 { background: var(--p3); }
 .swatch.p4, .track .p4 { background: var(--p4); }
 .swatch.p5, .track .p5 { background: var(--p5); }
+/* Hours nothing is known about. */
+.track .hidden, .swatch.hidden { background: repeating-linear-gradient(135deg, var(--warn) 0 5px, var(--line) 5px 10px); }
 /* Paler with each person who is busy. */
 .some { background: color-mix(in oklab, var(--both) var(--share), var(--line)); }
 .n1 { --share: 52%; }
@@ -171,6 +173,7 @@ progress { width: 100%; height: 10px; accent-color: var(--action); }
 .help summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--action); font-weight: 500; }
 .help ul { display: grid; gap: 0.5rem; }
 .help strong { font-weight: 500; }
+.notice .quiet { color: inherit; text-decoration: underline; padding-inline: 0; }
 .mode { display: grid; gap: 0.6rem; }
 .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: var(--line); }
 .seg::before { content: ''; position: absolute; inset: 3px 50% 3px 3px; border-radius: 9px; background: var(--card); }

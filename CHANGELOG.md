@@ -2,6 +2,10 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.6.0 - 2026-12-25
+
+- Add a screenshot of a calendar: a week, a day or a list of events. Hours outside the picture aren't suggested.
+
 ## 0.5.0 - 2026-12-25
 
 - Add a calendar file (.ics) from Google, Apple or Outlook. Only the hours are kept, not event names.

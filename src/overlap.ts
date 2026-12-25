@@ -56,6 +56,16 @@ export function busySpans(shifts: Shift[], day: Day, buffer: number): Span[] {
   return spans.sort((a, b) => a[0] - b[0])
 }
 
+/** Hours of `day` that a screenshot didn't show. */
+export const hiddenSpans = (weeks: Week[], day: Day): Span[] =>
+  weeks.flatMap((w) => w.hidden ?? []).filter((s) => s.day === day).map((s): Span => [s.start, s.end])
+
+/** The part of `day` that can't be suggested: work, events and hidden hours. */
+export function takenSpans(weeks: Week[], day: Day, buffer: number): Span[] {
+  // Shifts of other weeks count too: a Saturday night shift reaches into Sunday.
+  return [...busySpans(weeks.flatMap((w) => w.shifts), day, buffer), ...hiddenSpans(weeks, day)]
+}
+
 export function freeSpans(busy: Span[], from = DAY_START, to = DAY_END): Span[] {
   const free: Span[] = []
   let cursor = from
@@ -87,12 +97,10 @@ const byScore = (x: Window, y: Window) => y.score - x.score || x.day - y.day
 
 /** Shared free windows of `group` in the week starting on `page`, on days known for `everyone`. */
 function windowsFor(group: Week[][], everyone: Week[][], page: Day, options: Options): Window[] {
-  // Shifts of other weeks count too: a Saturday night shift reaches into Sunday.
-  const shifts = group.map((weeks) => weeks.flatMap((w) => w.shifts))
   return sharedDays(everyone, page)
     .filter((day) => !everyone.some((weeks) => isUnclear(weeks, day)))
     .flatMap((day) =>
-      freeSpans(shifts.flatMap((own) => busySpans(own, day, options.buffer)))
+      freeSpans([...group.flatMap((weeks) => takenSpans(weeks, day, options.buffer)), ...everyone.flatMap((weeks) => hiddenSpans(weeks, day))])
         .map(([start, end]): Span => [Math.max(start, earliest(day, options.now)), end])
         .filter(([start, end]) => end - start >= options.minLength)
         .map(([start, end]) => ({ day, start, end, score: score(start, end) })),

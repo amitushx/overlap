@@ -1,9 +1,10 @@
 import '@fontsource-variable/rubik'
 import './style.css'
-import { busySpans, DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, isUnclear, nearMisses, rankWindows, type NearMiss, type Span, type Window } from './overlap.ts'
+import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans, isUnclear, nearMisses, rankWindows, takenSpans, type NearMiss, type Span, type Window } from './overlap.ts'
 import { calendarRange, parseCalendar } from './calendar.ts'
+import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
-import { readSchedule, toStoredImage } from './reader.ts'
+import { readSchedule, toStoredImage, type PageRead } from './reader.ts'
 import { clock, dayToIso, fromDay, isoToDay, makeShift, parseClock, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
 import { emptyPerson, load, MAX_PEOPLE, save, type Shot } from './store.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
@@ -181,6 +182,8 @@ function nothingShared(page: Day): string {
 }
 
 const NEAR_MISSES = 3
+/** Whether part of a stretch is within the hours the app looks at. */
+const isShown = ([start, end]: Span) => start < DAY_END && end > DAY_START
 
 function results(page: Day): string {
   const all = everyone()
@@ -201,8 +204,8 @@ function results(page: Day): string {
     </section>`
   } else if (days.at(-1)! < now.day) {
     hero = `<section class="hero"><h1>That week is over</h1><p>${pages().starts.at(-1)! > page ? 'Use the arrow above to see the next one.' : 'Add new screenshots to plan the next one.'}</p></section>`
-  } else if (days.some((day) => day >= now.day && all.some((weeks) => isUnclear(weeks, day)))) {
-    hero = `<section class="hero"><h1>Some hours are missing</h1><p>Check the striped days below to see your times together.</p></section>`
+  } else if (days.some((day) => day >= now.day && all.some((weeks) => isUnclear(weeks, day) || hiddenSpans(weeks, day).some(isShown)))) {
+    hero = `<section class="hero"><h1>Some hours are missing</h1><p>Check the striped parts of the week below to see your times together.</p></section>`
   } else if (near.length) {
     hero = `<section class="hero"><h1>No time for all ${all.length}</h1><p>These times suit everyone but one. A shorter meeting or less travel time may help too.</p></section>`
   } else {
@@ -234,10 +237,13 @@ const select = (key: string, label: string, values: number[], current: number) =
 /** Two people get a lane each. In a bigger group, a stronger colour means more people are free. */
 function weekView(all: Week[][], days: Day[]): string {
   const pair = all.length === 2
-  const shifts = all.map((weeks) => weeks.flatMap((w) => w.shifts))
   const range = DAY_END - DAY_START
-  const bar = (kind: string) => ([start, end]: Span) =>
-    `<i class="${kind}" style="left:${((start - DAY_START) / range) * 100}%;width:${((end - start) / range) * 100}%"></i>`
+  const bar = (kind: string) => ([from, to]: Span) => {
+    const [start, end] = [Math.max(from, DAY_START), Math.min(to, DAY_END)]
+    return `<i class="${kind}" style="left:${((start - DAY_START) / range) * 100}%;width:${((end - start) / range) * 100}%"></i>`
+  }
+  const lane = (who: Who, day: Day, taken: Span[]) =>
+    hiddenSpans(all[who]!, day).filter(isShown).map(bar(`p${who} hidden`)).join('') + freeSpans(taken).map(bar(`p${who}`)).join('')
   const spoken = (spans: Span[]) => spans.map(([s, e]) => `${clock(s)} to ${endClock(e)}`).join(', ') || 'none'
   const shade = (count: number) => (count === all.length ? 'both' : `some n${all.length - count}`)
   const rows = days.map((day) => {
@@ -247,19 +253,19 @@ function weekView(all: Week[][], days: Day[]): string {
       return `<li class="row">${label}<button class="unread" data-act="edit" data-who="${unread}" data-day="${day}" aria-label="Check hours on ${longDay(day)}, ${esc(nameOf(unread))}">
         <span class="track"><span class="tag">${alertIcon}Check hours${pair ? '' : `, ${nameTag(unread)}`}</span></span></button></li>`
     }
-    const busy = shifts.map((own) => busySpans(own, day, state.buffer))
+    const busy = all.map((weeks) => takenSpans(weeks, day, state.buffer))
     const shared = freeSpans(busy.flat())
     if (pair) {
       return `<li class="row">${label}
         <span class="track lanes" role="img" aria-label="Both free: ${spoken(shared)}">
-          ${busy.map((own, who) => freeSpans(own).map(bar(`p${who}`)).join('')).join('')}${shared.map(bar('both')).join('')}
+          ${busy.map((own, who) => lane(who, day, own)).join('')}${shared.map(bar('both')).join('')}
         </span></li>`
     }
     return `<li><button class="row" data-act="day" data-day="${day}" aria-expanded="${openDays.has(day)}" aria-controls="day-${day}"
         aria-label="${longDay(day)} ${shortDate(day)}. Everyone free: ${spoken(shared)}">${label}
         <span class="track">${freeCounts(busy).filter((part) => part.count > 1).map((part) => bar(shade(part.count))(part.span)).join('')}</span></button>
       <div class="each" id="day-${day}"><ul>${busy.map((own, who) => `<li class="row"><small>${nameTag(who)}</small>
-        <span class="track" role="img" aria-label="Free: ${spoken(freeSpans(own))}">${freeSpans(own).map(bar(`p${who}`)).join('')}</span></li>`).join('')}</ul></div></li>`
+        <span class="track" role="img" aria-label="Free: ${spoken(freeSpans(own))}">${lane(who, day, own)}</span></li>`).join('')}</ul></div></li>`
   })
   const ticks = [9, 12, 15, 18, 21, 24].map(
     (h) => `<span style="left:${((h * 60 - DAY_START) / range) * 100}%">${h === 24 ? '00' : String(h).padStart(2, '0')}</span>`,
@@ -270,7 +276,7 @@ function weekView(all: Week[][], days: Day[]): string {
     : dayRange(2, all.length - 2).map((count) => key(shade(count), `${count} free`)).join('') + key('both', 'Everyone')
   return `<section class="week"><h2>The week</h2>
     ${pair ? '' : '<p class="hint">Tap a day to see who’s free.</p>'}
-    <p class="legend">${legend}</p>
+    <p class="legend">${legend}${days.some((day) => all.some((weeks) => hiddenSpans(weeks, day).some(isShown))) ? key('hidden', 'Not in the screenshot') : ''}</p>
     <ul>${rows.join('')}</ul><div class="ticks" aria-hidden="true">${ticks.join('')}</div></section>`
 }
 
@@ -365,7 +371,7 @@ function openSources(who: Who, problem = ''): void {
     <div class="bar"><h2 id="sheet-title">Add to ${possessive(who)} schedule</h2><button class="quiet" data-act="close">Cancel</button></div>
     ${problem ? `<p class="notice" role="alert">${esc(problem)}</p>` : ''}
     <div class="sources">
-      ${source('upload', 'Screenshot', 'Work rota or shift list')}
+      ${source('upload', 'Screenshot', 'Work rota, shift list or calendar')}
       ${source('calendar', 'Calendar file', 'An .ics or .zip file from Google, Apple or Outlook')}
       ${source('manual', 'Type it in', 'Add busy hours by hand')}
     </div>
@@ -456,6 +462,19 @@ function applyPicked(d: Draft, shot: Shot, day: Day): void {
   if (weeks) useWeeks(d, shot, weeks, day)
 }
 
+/** Reads a picture without a ruled table: a calendar, a list of shifts, or a list of events. */
+async function usePage(d: Draft, shot: Shot, page: PageRead): Promise<void> {
+  let view = readCalendarView(page.words, page.pixels, shot.readOn)
+  if (view?.guessedMonth) view = readCalendarView([...page.words, ...(await page.hebrewHeading())], page.pixels, shot.readOn) ?? view
+  const weeks = view?.weeks ?? parseList(page.text, shot.readOn) ?? readEventList(page.text, shot.readOn)
+  if (!weeks) {
+    d.message = 'I couldn’t find any hours in this image. For a calendar, try its week view with the dates and hours showing. You can also add them by hand.'
+    return
+  }
+  useWeeks(d, shot, weeks, shot.readOn)
+  if (view?.guessedMonth) d.message = 'I couldn’t read the month, so check the date under “Week starting”.'
+}
+
 async function readInto(who: Who, file: Blob): Promise<void> {
   const d = openBlank(who)
   const shot: Shot = { id: Math.max(0, ...state.people[who]!.shots.map((s) => s.id)) + 1, readOn: today(), picked: [] }
@@ -477,11 +496,7 @@ async function readInto(who: Who, file: Blob): Promise<void> {
         shot.picked = names.filter((n) => d.name && sameName(n, d.name))
         applyPicked(d, shot, shot.readOn)
       } else d.message = 'I couldn’t find the dates in this table. You can add the shifts by hand.'
-    } else {
-      const weeks = parseList(result.text, shot.readOn)
-      if (weeks) useWeeks(d, shot, weeks, shot.readOn)
-      else d.message = 'I couldn’t find any shifts in this image. You can add them by hand.'
-    }
+    } else await usePage(d, shot, result)
   } catch (error) {
     console.error(error)
     d.message = 'I couldn’t read this image. Try a PNG or JPEG screenshot, or add the shifts by hand.'
@@ -512,6 +527,7 @@ function renderSheet(): void {
       ${names.length ? namePicker(d, names, shot!.picked) : ''}
       ${needsName ? '' : `${replaced.length ? modePicker(d, replaced) : ''}
       ${image}
+      ${hiddenNote(d)}
       ${weekNav('turn', labels, d.weeks.indexOf(d.week))}
       <div class="turn">
         <label class="field">Week starting <input type="date" data-field="week" value="${dayToIso(d.week.weekStart)}" required></label>
@@ -528,6 +544,16 @@ function renderSheet(): void {
     ${body}
     ${d.reading === null && !needsName ? `<button class="primary save" data-act="save">${replaced.length ? (d.replace ? 'Replace and save' : 'Add to schedule') : 'Save schedule'}</button>` : ''}
   </div>`
+}
+
+/** Says which hours a screenshot left out, since they won't be suggested. */
+function hiddenNote(d: Draft): string {
+  const known = d.adding && !d.replace ? state.people[d.who]!.weeks : []
+  const spans = (d.week.hidden ?? []).filter((s) => !isKnown(known, s.day)).map((s): Span => [Math.max(s.start, DAY_START), s.end]).filter(isShown)
+  const times = [...new Set(spans.map(([start, end]) => `${clock(start)} to ${endClock(end)}`))]
+  if (!times.length) return ''
+  return `<div class="notice">${alertIcon}The screenshot doesn’t show ${listed(times)}, so those hours aren’t suggested. Add a screenshot of them too, or:
+    <button class="quiet" data-act="reveal">Free outside the screenshot</button></div>`
 }
 
 function modePicker(d: Draft, replaced: Week[]): string {
@@ -567,7 +593,7 @@ function dayList(d: Draft): string {
     const stillUnread = d.adding && !d.replace && isUnclear(state.people[d.who]!.weeks, day)
     const add = (label: string, style: string) =>
       `<button class="${style}" data-act="add" data-day="${day}" aria-label="${label} on ${longDay(day)}">${label}</button>`
-    const problem = shotOf(d)
+    const problem = shotOf(d)?.table
       ? `The name is on this day${rows.length ? ' again, but those' : ', but the'} hours couldn’t be read.`
       : `There may be ${rows.length ? 'more' : 'something'} on this day that couldn’t be read.`
     const settleRow = `<p class="notice">${alertIcon}${problem}</p>
@@ -613,6 +639,7 @@ function moveWeek(d: Draft, by: number): void {
     week.weekStart += by
     week.shifts = week.shifts.map((s) => ({ ...s, day: s.day + by }))
     week.unclear = week.unclear.map((u) => u + by)
+    if (week.hidden) week.hidden = week.hidden.map((s) => ({ ...s, day: s.day + by }))
   }
   d.weeks = sortWeeks(d.weeks)
 }
@@ -678,6 +705,9 @@ function act(button: HTMLElement): void {
     }
     case 'settle':
       settle(d, Number(button.dataset.day))
+      break
+    case 'reveal':
+      delete d.week.hidden
       break
     case 'remove':
       d.week.shifts.splice(Number(button.dataset.index), 1)

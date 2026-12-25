@@ -10,6 +10,8 @@ export interface Week {
   shifts: Shift[]
   /** Days with work whose hours could not be read, until the user settles them. */
   unclear: Day[]
+  /** Hours outside a screenshot, which nothing is known about. */
+  hidden?: Shift[]
   /** The screenshot it was read from, if any. */
   shot?: number
   /** Set once another schedule was added to this week: the screenshots of the earlier ones. */
@@ -31,6 +33,7 @@ const cut = (week: Week, from: Day, to: Day): Week => ({
   days: to - from + 1,
   shifts: week.shifts.filter((s) => s.day >= from && s.day <= to),
   unclear: week.unclear.filter((d) => d >= from && d <= to),
+  ...(week.hidden && { hidden: week.hidden.filter((s) => s.day >= from && s.day <= to) }),
 })
 
 /** Sunday to Saturday weeks. A week without shifts is left out: it may be missing, not free. */
@@ -62,6 +65,13 @@ export function mergeWeeks(saved: Week[], added: Week[]): Week[] {
   return sortWeeks([...kept, ...added])
 }
 
+/** Hours that are hidden in both of two schedules for the same day. */
+const hiddenInBoth = (a: Shift[], b: Shift[]): Shift[] =>
+  a.flatMap((x) => b.flatMap((y) => {
+    const [start, end] = [Math.max(x.start, y.start), Math.min(x.end, y.end)]
+    return x.day === y.day && start < end ? [{ day: x.day, start, end }] : []
+  }))
+
 /**
  * Adds weeks to a schedule and keeps what was there, without repeating the same hours.
  * A day stays unread if either says so: the new hours may not be the missing ones.
@@ -70,8 +80,13 @@ export function combineWeeks(saved: Week[], added: Week[]): Week[] {
   const combined = added.map((week) => {
     const before = saved.filter((w) => daysOf(w).some((day) => covers(week, day)))
     if (!before.length) return week
+    // Hours stay hidden only while nothing added so far shows them.
+    const isNew = (day: Day) => !isKnown(before, day)
+    const hidden = week.hidden ?? []
+    const stillHidden = [...hidden.filter((s) => isNew(s.day)), ...hiddenInBoth(hidden, before.flatMap((w) => w.hidden ?? []))]
     return {
       ...week,
+      ...(week.hidden && { hidden: stillHidden }),
       shifts: uniqueShifts([...before.flatMap((w) => w.shifts).filter((s) => covers(week, s.day)), ...week.shifts]),
       unclear: [...new Set([...week.unclear, ...before.flatMap((w) => w.unclear).filter((day) => covers(week, day))])].sort((a, b) => a - b),
       alsoFrom: [...new Set([...(week.alsoFrom ?? []), ...before.flatMap(shotsOf)])].filter((id) => id !== week.shot),

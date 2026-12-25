@@ -41,14 +41,16 @@ which file does what.
 - Calendars (0.5.0): a file before a Google sign-in, which would load from
   another site and cap users at 100 until Google reviews the app. Event names
   aren't kept, and a week with no events counts as unknown.
+- Calendar screenshots (0.6.0): hours outside the picture are unknown (`hidden`
+  on a week). Anything on a day that isn't a coloured block leaves the day
+  unread. Month views are refused, since they show no hours.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Calendar screenshots.
-2. Confirm before Cancel discards edits; a way to delete saved data.
-3. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
-4. Offline use.
-5. Design polish: softer transitions, styled time and date fields, wide windows.
-6. Idea: share the best time as a message.
+1. Confirm before Cancel discards edits; a way to delete saved data.
+2. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
+3. Offline use.
+4. Design polish: softer transitions, styled time and date fields, wide windows.
+5. Idea: share the best time as a message.

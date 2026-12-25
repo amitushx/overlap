@@ -9,6 +9,7 @@ Name everyone, add a screenshot or calendar file for each, and Overlap shows the
 ## What it reads
 
 - **Personal shift lists**, such as a shift app's "my shifts" page: a date followed by the hours worked.
+- **Calendar screenshots**: a week, a few days or one day drawn against the hours, or a list of events. Coloured blocks become busy hours. Month views don't show hours, so they can't be read.
 - **Calendar files**: an .ics file, or the .zip that Google Calendar exports. This week and the next three are read, or more if someone's schedule goes further. Repeating events and time zones are handled, and events marked as free are left out.
 - **Team rotas**: a ruled table with a date per column and names in the cells. You tap your name once and it collects your shifts. Hebrew and English names work, and so do right-to-left tables.
 
@@ -23,7 +24,9 @@ Photos taken at an angle and tables without grid lines are not supported.
 - Travel time (30 minutes by default) is kept clear on both sides of each shift.
 - After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
 - Every week in a screenshot is kept, and arrows move between them. A new screenshot adds to what's there without repeating the same hours, or replaces the days it covers if you choose.
-- A week with nothing in a calendar is left out, since it may not be filled in yet. An all-day event marked as busy fills the day.
+- Hours outside a calendar screenshot are unknown, so they're striped and not suggested until another screenshot shows them or you say they're free.
+- A day of a calendar screenshot is left to check when it has grey, outlined or all-day events.
+- A week with nothing in a calendar file is left out, since it may not be filled in yet. An all-day event marked as busy fills the day.
 - Only days covered by every schedule are compared.
 - In a group of three or more, it also lists times that suit everyone but one. The week view's colour gets stronger as more people are free; tap a day to see who.
 - A day whose hours couldn't be read is striped and never suggested until you add the hours or mark it free.
@@ -53,6 +56,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/reader.ts` | Runs OCR on a screenshot |
 | `src/parse.ts` | Turns OCR text into shifts |
 | `src/calendar.ts` | Reads busy hours from calendar files |
+| `src/calview.ts` | Reads busy hours from calendar screenshots |
 | `src/zip.ts` | Opens the .zip Google Calendar exports |
 | `src/overlap.ts` | Finds and ranks shared free time |
 | `src/weeks.ts` | Splits, merges and pages through weeks |

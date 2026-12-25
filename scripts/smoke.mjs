@@ -25,7 +25,11 @@ async function draw(page, { width, height, lines = [], texts }) {
       ctx.fillStyle = '#fff'
       ctx.fillRect(0, 0, width, height)
       ctx.fillStyle = '#000'
-      for (const line of lines) ctx.fillRect(...line)
+      for (const [x, y, w, h, colour = '#000'] of lines) {
+        ctx.fillStyle = colour
+        ctx.fillRect(x, y, w, h)
+      }
+      ctx.fillStyle = '#000'
       for (const { text, x, y, size } of texts) {
         ctx.font = `${size}px 'Rubik Variable'`
         ctx.fillText(text, x, y)
@@ -66,6 +70,32 @@ function rota(page) {
     texts: rows.flatMap((row, r) =>
       row.flatMap((cell, c) => cell.map((text, i) => ({ text, x: c * w + 18, y: r * h + 38 + i * 34, size: 25 }))),
     ),
+  })
+}
+
+/** A calendar week from 09:00 to 17:00, with an event on Sunday and one on Thursday. */
+function calendar(page) {
+  const [left, top, wide, hour] = [110, 170, 180, 60]
+  const names = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+  const [width, height] = [left + wide * 7, top + hour * 9]
+  const title = new Date(sunday).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return draw(page, {
+    width,
+    height,
+    lines: [
+      ...names.map((_, c) => [left + c * wide, 130, 1, height, '#dadce0']),
+      ...Array.from({ length: 9 }, (_, r) => [left - 10, top + r * hour, width, 1, '#dadce0']),
+      [left + 1, top + hour, wide - 14, hour * 2 - 1, '#039be5'],
+      [left + 4 * wide + 1, top + hour * 5, wide - 14, hour - 1, '#33b679'],
+    ],
+    texts: [
+      { text: title, x: left, y: 36, size: 26 },
+      ...names.flatMap((text, c) => [
+        { text, x: left + c * wide + 70, y: 74, size: 16 },
+        { text: String(new Date(sunday + c * DAY).getUTCDate()), x: left + c * wide + 74, y: 112, size: 28 },
+      ]),
+      ...Array.from({ length: 9 }, (_, r) => ({ text: `${String(9 + r).padStart(2, '0')}:00`, x: 40, y: top + r * hour + 6, size: 18 })),
+    ],
   })
 }
 
@@ -149,6 +179,13 @@ export async function smoke(page, url) {
   assert.equal(await page.textContent('.best p'), 'Best time for all 3')
   await page.click('[data-act="day"]')
   await page.waitForSelector('[aria-expanded="true"] + .each .track')
+  // A calendar screenshot adds events, and hours outside it aren't taken as free.
+  await upload(page, 2, await calendar(page))
+  assert.match(await page.textContent('[data-summary]'), /^2 events here, 2 new\./)
+  await page.click('[data-mode="replace"]')
+  assert.match(await page.textContent('#sheet'), /doesn’t show 17:00 to midnight/)
+  await page.click('[data-act="save"]')
+  assert.deepEqual(shifts(await saved(page, 2)), [[[0, 10, 12], [4, 14, 15]], [[8, 10, 12]]], 'calendar screenshot')
   await page.click('[data-act="people"]')
   await page.click('[data-act="droprow"][data-row="2"]')
   assert.equal(await page.textContent('[data-act="savepeople"]'), 'Save and delete 1 schedule')
