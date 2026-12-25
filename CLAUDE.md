@@ -68,5 +68,10 @@ which file does what.
   given; don't suggest it again.
 - Open tabs (0.12.1): each takes in what another saved. When both changed the same
   schedule, the one being edited stays open and says what saving replaces.
+- Several people from one rota (0.13.0): one list of the group, saved together.
+  Chosen over tapping several names, and over offering the others after saving.
+  Similar names are listed first but never picked. With only one person of the
+  group in the table, their own schedule opens as before. Adding someone new
+  from the table was left for later.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

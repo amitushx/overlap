@@ -11,7 +11,7 @@ Name everyone, add a screenshot or calendar file for each, and Overlap shows the
 - **Personal shift lists**, such as a shift app's "my shifts" page: a date followed by the hours worked.
 - **Calendar screenshots**: a week, a few days or one day drawn against the hours, or a list of events. Coloured blocks become busy hours. Month views don't show hours, so they can't be read.
 - **Calendar files**: an .ics file, or the .zip that Google Calendar exports. This week and the next three are read, or more if someone's schedule goes further. Repeating events and time zones are handled, and events marked as free are left out.
-- **Team rotas**: a ruled table with a date per column and names in the cells. You tap your name once and it collects your shifts. Hebrew and English names work, and so do right-to-left tables.
+- **Team rotas**: a ruled table with a date per column and names in the cells. You tap your name once and it collects your shifts. If others in your group are in it too, you can add them all from the same screenshot. Hebrew and English names work, and so do right-to-left tables.
 
 Dates are read day first (28/12). You can check and correct every shift before saving, or type the week in by hand.
 
@@ -59,6 +59,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/grid.ts` | Finds the cells of a ruled table |
 | `src/reader.ts` | Runs OCR on a screenshot |
 | `src/parse.ts` | Turns OCR text into shifts |
+| `src/rota.ts` | Matches the people in the group to the names in a rota |
 | `src/calendar.ts` | Reads busy hours from calendar files |
 | `src/calview.ts` | Reads busy hours from calendar screenshots |
 | `src/zip.ts` | Opens the .zip Google Calendar exports |

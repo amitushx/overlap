@@ -2,6 +2,10 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.13.0 - 2026-12-25
+
+- Add everyone in a team rota from one screenshot. When it has the names of two or more people in your group, check them in one list and save together.
+
 ## 0.12.1 - 2026-12-25
 
 - The best time keeps up when the page stays open, instead of showing one that has passed.

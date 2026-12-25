@@ -377,6 +377,31 @@ export async function smoke(page, url) {
   await page.click('#question [value="yes"]')
   assert.equal(await page.textContent('h1'), 'Who’s meeting?')
   assert.equal(await page.evaluate(() => localStorage.length), 0)
+
+  // One rota fills in everyone in the group who is in it.
+  await page.fill('[data-row="0"]', 'Robert')
+  await page.fill('[data-row="1"]', 'Daniel')
+  await page.click('[data-act="addrow"]')
+  await page.fill('[data-row="2"]', 'Danielle')
+  await page.click('[data-act="savepeople"]')
+  await upload(page, 0, await rota(page))
+  assert.equal(await page.textContent('#sheet-title'), 'Who’s in this rota?')
+  assert.deepEqual(await page.locator('.names-picked').allTextContents(), ['Robert', 'Daniel', 'Not in the table'])
+  // A shift removed while checking stays removed, and nothing is saved yet.
+  await page.click('[data-act="check"][data-who="1"]')
+  await page.locator('#sheet [data-act="remove"]').first().click()
+  await page.click('#sheet .save')
+  assert.deepEqual(await page.locator('.result small').allTextContents(), ['9 shifts', '8 shifts'])
+  assert.equal((await saved(page, 0)).length, 0)
+  // Names already used by someone else can't be picked again.
+  await page.click('[data-act="names"][data-who="2"]')
+  assert.equal(await page.locator('[data-act="spelling"][data-who="2"]:disabled').count(), 2)
+  assert.equal(await page.textContent('[data-act="saverota"]'), 'Save 2 schedules')
+  await page.click('[data-act="saverota"]')
+  const daniel = Array.from({ length: 9 }, (_, c) => (c % 2 ? [c, 9, 15] : [c, 15, 22]))
+  assert.deepEqual(shifts(await saved(page, 0)), [robert.slice(0, 7), robert.slice(7)], 'first from the list')
+  assert.deepEqual(shifts(await saved(page, 1)), [daniel.slice(1, 7), daniel.slice(7)], 'second from the list')
+  assert.equal((await saved(page, 2)).length, 0)
   const reached = (path) => page.evaluate((p) => fetch(p, { cache: 'no-store' }).then((r) => r.ok, () => false), path)
   assert.equal(await reached('./ocr/heb.traineddata.gz'), true, 'Hebrew is kept too')
   const known = problems.length

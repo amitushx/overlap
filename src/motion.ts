@@ -49,6 +49,19 @@ export function redrawNote(note: HTMLElement, html: string): void {
   if (html) appear(note)
 }
 
+/** Redraws one card of a list, gliding to its new height. Its last part holds what changed. */
+export function redrawCard(find: () => HTMLElement | null, redraw: () => void): void {
+  const before = find()
+  const height = before?.offsetHeight ?? 0
+  const old = before?.lastElementChild?.innerHTML
+  redraw()
+  const after = find()
+  if (still.matches || !before || !after) return
+  resize(after, height)
+  const part = after.lastElementChild
+  if (part && part.innerHTML !== old) appear(part)
+}
+
 /** Redraws the page with a new answer, keeping the field that changed it where it was on screen. */
 export function redrawAnswer(find: () => HTMLElement | null, field: () => HTMLElement | null, redraw: () => void): void {
   const before = find()
