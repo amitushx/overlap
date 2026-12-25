@@ -2,6 +2,14 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.15.0 - 2026-12-25
+
+- New colours: pink and yellow overlap in tomato. The icon matches, and the letters are rounder.
+
+### For developers
+
+- The font is Fredoka in place of Rubik, both under the Open Font License.
+
 ## 0.14.0 - 2026-12-25
 
 - Everything moves with a little bounce: buttons, the Add and Replace switch, names, lists and schedules. When you change the week or a preference, the hours slide to their new place and only the digits that changed roll.

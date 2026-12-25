@@ -18,7 +18,7 @@ const date = (offset) => {
 async function draw(page, { width, height, lines = [], texts }) {
   const url = await page.evaluate(
     async ({ width, height, lines, texts }) => {
-      await document.fonts.load("30px 'Rubik Variable'", 'aא')
+      await document.fonts.load("30px 'Fredoka Variable'", 'aא')
       const canvas = document.createElement('canvas')
       Object.assign(canvas, { width, height })
       const ctx = canvas.getContext('2d')
@@ -31,7 +31,7 @@ async function draw(page, { width, height, lines = [], texts }) {
       }
       ctx.fillStyle = '#000'
       for (const { text, x, y, size } of texts) {
-        ctx.font = `${size}px 'Rubik Variable'`
+        ctx.font = `${size}px 'Fredoka Variable'`
         ctx.fillText(text, x, y)
       }
       return canvas.toDataURL('image/png')

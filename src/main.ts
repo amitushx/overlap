@@ -1,4 +1,4 @@
-import '@fontsource-variable/rubik'
+import '@fontsource-variable/fredoka'
 import './style.css'
 import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans, isUnclear, nearMisses, rankWindows, takenSpans, type NearMiss, type Span, type Window } from './overlap.ts'
 import { calendarRange, parseCalendar } from './calendar.ts'
