@@ -12,6 +12,7 @@
   --action: #4a2bd6;
   --warn: #fff0c9;
   --warn-ink: #5b4100;
+  --spring: linear(0, 0.33 12%, 0.72 26%, 0.93 38%, 1.01 50%, 1.02 60%, 1.005 78%, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -55,6 +56,17 @@ button { min-height: 44px; border: 0; border-radius: 10px; padding: 0.5rem 1rem;
 .primary { background: var(--action); color: var(--on-both); }
 .quiet { background: none; color: var(--action); padding-inline: 0.5rem; }
 input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0.4rem 0.7rem; }
+
+.turn { display: grid; gap: inherit; min-width: 0; }
+.turn.next { --from: 28px; animation: turn 0.5s var(--spring); }
+.turn.back { --from: -28px; animation: turn 0.5s var(--spring); }
+@keyframes turn { from { opacity: 0; transform: translateX(var(--from)); } }
+@media (prefers-reduced-motion: reduce) { .turn { animation: none !important; } }
+.weeks { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+.weeks strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.weeks button { padding: 0; display: grid; place-items: center; }
+.weeks button:disabled { opacity: 0.3; cursor: default; }
+.weeks .icon { width: 1.5rem; height: 1.5rem; }
 
 .hero { display: grid; gap: 0.6rem; padding-block: 0.75rem; }
 .best { background: var(--both); color: var(--on-both); border-radius: 18px; padding: 1.4rem 1.25rem 1.5rem; }

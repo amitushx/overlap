@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectGrid } from '../src/grid.ts'
-import { busySpans, describeWindow, rankWindows, sharedDays } from '../src/overlap.ts'
+import { busySpans, describeWindow, rankWindows } from '../src/overlap.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from '../src/parse.ts'
-import { findUnclear } from '../src/store.ts'
+import { emptyState, load, save, upgrade, type OldPerson, type State } from '../src/store.ts'
 import { clock, dayToIso, toDay } from '../src/schedule.ts'
+import { indexFor, mergeWeeks, pageStarts, sharedDays, weeksFromTable, type Week } from '../src/weeks.ts'
 
 const near = toDay(2026, 12, 25)
 const sunday = toDay(2026, 12, 27)
@@ -12,12 +13,16 @@ const show = (shifts: { day: number; start: number; end: number }[]) =>
 
 describe('list screenshots', () => {
   it('pairs each date with the hours under it', () => {
-    const week = parseList('22:29\n27/12/26\n28/12/26 ,2\n: 19:00-03:00 21\n01/01/27 ,1\n12:00-21:00', near)!
+    const week = parseList('22:29\n27/12/26\n28/12/26 ,2\n: 19:00-03:00 21\n01/01/27 ,1\n12:00-21:00', near)![0]!
     expect(show(week.shifts)).toEqual(['2026-12-28 19:00-03:00', '2027-01-01 12:00-21:00'])
     expect(week.weekStart).toBe(sunday)
   })
   it('ignores digits OCR invents after a date or time', () => {
-    expect(show(parseList('28/12/262\n: 19:00-03:0021', near)!.shifts)).toEqual(['2026-12-28 19:00-03:00'])
+    expect(show(parseList('28/12/262\n: 19:00-03:0021', near)![0]!.shifts)).toEqual(['2026-12-28 19:00-03:00'])
+  })
+  it('keeps every week, and leaves out a week it says nothing about', () => {
+    const weeks = parseList('21/12/26\n09:00-17:00\n28/12/26\n10:00-18:00\n30/12/26\n16:00-23:00\n11/01/27\n09:00-12:00', near)!
+    expect(weeks.map((w) => [w.weekStart - sunday, w.shifts.length])).toEqual([[-7, 1], [0, 2], [14, 1]])
   })
   it('gives up when there are no hours', () => expect(parseList('22:29\n28/12/26', near)).toBeNull())
 })
@@ -28,7 +33,7 @@ describe('table screenshots', () => {
     digits: [['', '27/12', '28/12', '9/12', '30/12'], ['1', '10:30-13:30', '09:00-12:00', '17:00-00:10', ''], ['9.00-15.00', '', '', '', '11:00']],
   }
   it('reads shifts, side-column hours, late starts and cells without hours', () => {
-    const week = parseTable(ltr, ['tamar'], near)!
+    const week = parseTable(ltr, ['tamar'], near)![0]!
     expect(show(week.shifts)).toEqual([
       '2026-12-27 10:30-13:30',
       '2026-12-28 09:00-15:00',
@@ -54,22 +59,93 @@ describe('table screenshots', () => {
   })
 })
 
-describe('unread days in schedules saved before 0.1.1', () => {
+describe('schedules saved by older versions', () => {
   const table: TableText = {
     text: [['', 'Sun', 'Mon', 'Tue'], ['1', 'Tamar', 'Tamar', 'Gil']],
     digits: [['', '27/12', '28/12', '29/12'], ['1', '', '09:00-12:00', '']],
   }
-  const { weekStart, shifts } = parseTable(table, ['Tamar'], near)!
-  it('finds them again', () => expect(findUnclear({ weekStart, shifts, table }, 'Tamar')).toEqual([sunday]))
-  it('skips a day the user has filled in', () => {
-    const filled = [{ day: sunday, start: 540, end: 1020 }, ...shifts]
-    expect(findUnclear({ weekStart, shifts: filled, table }, 'Tamar')).toEqual([])
+  const { weekStart, shifts } = parseTable(table, ['Tamar'], near)![0]!
+  const unread = (schedule: Partial<NonNullable<OldPerson['schedule']>>) =>
+    upgrade({ name: 'Tamar', schedule: { weekStart, shifts, table, ...schedule } }).weeks[0]!.unclear
+  it('become one week with its screenshot', () => {
+    const person = upgrade({ name: 'Tamar', schedule: { weekStart, shifts, unclear: [], table, image: 'x' } })
+    expect(person.weeks).toEqual([{ weekStart, days: 7, shifts, unclear: [], shot: 1 }])
+    expect(person.shots).toEqual([{ id: 1, readOn: weekStart, table, image: 'x', picked: ['Tamar'] }])
+    expect(upgrade(person)).toBe(person)
   })
-  it('follows a corrected week', () => {
-    const moved = shifts.map((s) => ({ ...s, day: s.day + 7 }))
-    expect(findUnclear({ weekStart: weekStart + 7, shifts: moved, table }, 'Tamar')).toEqual([sunday + 7])
+  it('find their unread days again', () => expect(unread({})).toEqual([sunday]))
+  it('keep unread days that were settled', () => expect(unread({ unclear: [] })).toEqual([]))
+  it('skip a day the user has filled in', () =>
+    expect(unread({ shifts: [{ day: sunday, start: 540, end: 1020 }, ...shifts] })).toEqual([]))
+  it('follow a corrected week', () =>
+    expect(unread({ weekStart: weekStart + 7, shifts: shifts.map((s) => ({ ...s, day: s.day + 7 })) })).toEqual([sunday + 7]))
+  it('have none without a table', () => expect(unread({ table: undefined })).toEqual([]))
+})
+
+describe('several weeks', () => {
+  const shift = (day: number) => ({ day: sunday + day, start: 540, end: 1020 })
+  const block = (from: number, days = 7, shifts: number[] = []): Week => ({ weekStart: sunday + from, days, shifts: shifts.map(shift), unclear: [] })
+  const spans = (weeks: Week[]) => weeks.map((w) => [w.weekStart - sunday, w.days, w.shifts.map((s) => s.day - sunday)])
+  it('splits a long table, without guessing past its last day', () => {
+    const weeks = weeksFromTable(sunday, sunday + 9, [shift(1), shift(8)], [sunday + 9])
+    expect(spans(weeks)).toEqual([[0, 7, [1]], [7, 3, [8]]])
+    expect(weeks[1]!.unclear).toEqual([sunday + 9])
   })
-  it('has none without a table', () => expect(findUnclear({ weekStart, shifts }, 'Tamar')).toEqual([]))
+  it('replaces only the days a new screenshot covers', () => {
+    expect(spans(mergeWeeks([block(-7, 7, [-6]), block(0, 7, [2])], [block(0, 7, [3])]))).toEqual([[-7, 7, [-6]], [0, 7, [3]]])
+    expect(spans(mergeWeeks([block(0, 7, [0, 2])], [block(1, 7, [3])]))).toEqual([[0, 1, [0]], [1, 7, [3]]])
+    expect(spans(mergeWeeks([block(0, 7, [0, 3, 6])], [block(2, 3)]))).toEqual([[0, 2, [0]], [2, 3, []], [5, 2, [6]]])
+  })
+  it('has a page for each week either person has', () => {
+    const starts = (a: Week[], b: Week[]) => pageStarts(a, b).map((d) => d - sunday)
+    expect(starts([block(0), block(7)], [block(0), block(21)])).toEqual([0, 7, 21])
+    expect(starts([block(1)], [block(1)])).toEqual([1])
+    expect(starts([block(0)], [block(1)])).toEqual([0])
+  })
+  it('opens the week of a day, else the next one, else the latest', () => {
+    const ends = [7, 14, 28]
+    expect([3, 7, 20, 40].map((day) => indexFor(ends, day))).toEqual([0, 1, 2, 2])
+  })
+  it('counts a night shift from the week before', () => {
+    const late = { ...block(0), shifts: [{ day: sunday + 6, start: 1200, end: 1620 }] }
+    const both = [late, block(7)]
+    expect(rankWindows(both, both, sunday + 7, { minLength: 60, buffer: 30 }).at(-1)).toMatchObject({ day: sunday + 7, start: 11 * 60 })
+  })
+})
+
+describe('saving', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const stub = (limit: number) => {
+    let stored: string | null = null
+    vi.stubGlobal('localStorage', {
+      getItem: () => stored,
+      setItem: (_: string, value: string) => {
+        if (value.length > limit) throw new Error('full')
+        stored = value
+      },
+    })
+  }
+  const state = (): State => ({
+    ...emptyState(),
+    people: [0, 7].map((from) => ({
+      name: 'Tamar',
+      weeks: [{ weekStart: sunday + from, days: 7, shifts: [], unclear: [], shot: 1 }],
+      shots: [{ id: 1, readOn: near, image: 'x'.repeat(1000), picked: [] }],
+    })) as unknown as State['people'],
+  })
+  it('gives up the oldest screenshot when storage is full', () => {
+    stub(1900)
+    const s = state()
+    expect(save(s)).toBe(true)
+    expect(s.people.map((p) => p.shots[0]!.image?.length)).toEqual([undefined, 1000])
+    expect(load()).toEqual(JSON.parse(JSON.stringify(s)))
+  })
+  it('leaves everything in place when nothing fits', () => {
+    stub(10)
+    const s = state()
+    expect(save(s)).toBe(false)
+    expect(s).toEqual(state())
+  })
 })
 
 describe('names', () => {
@@ -85,16 +161,18 @@ describe('ranking', () => {
   const options = { minLength: 120, buffer: 30 }
   const week = (...shifts: [number, number, number][]) => ({
     weekStart: sunday,
+    days: 7,
+    unclear: [] as number[],
     shifts: shifts.map(([d, s, e]) => ({ day: sunday + d, start: s * 60, end: e * 60 })),
   })
   it('puts a shared evening ahead of a longer daytime', () => {
     const everyOther = [2, 3, 4, 5, 6].map((d) => [d, 0, 24] as [number, number, number])
-    const best = rankWindows(week([0, 18, 24], ...everyOther), week([1, 9, 17], ...everyOther), options)
+    const best = rankWindows([week([0, 18, 24], ...everyOther)], [week([1, 9, 17], ...everyOther)], sunday, options)
     expect(best.map((w) => [w.day - sunday, w.start / 60, w.end / 60])).toEqual([[1, 17.5, 23.5], [0, 9, 17.5]])
   })
   it('leaves out times that have passed', () => {
     const now = { day: sunday + 6, minute: 14 * 60 + 5 }
-    const left = rankWindows(week(), week(), { ...options, now })
+    const left = rankWindows([week()], [week()], sunday, { ...options, now })
     expect(left.map((w) => [w.day - sunday, w.start])).toEqual([[6, 14 * 60 + 15]])
   })
   it('leaves time to sleep after a night shift', () => {
@@ -104,13 +182,13 @@ describe('ranking', () => {
     expect(busySpans([{ day: sunday, start: 960, end: 1440 }], sunday + 1, 30)).toEqual([[0, 30]])
   })
   it('only compares days both schedules cover', () => {
-    expect(sharedDays(week(), { weekStart: sunday + 5, shifts: [] })).toEqual([sunday + 5, sunday + 6])
-    expect(sharedDays(week(), { weekStart: sunday + 7, shifts: [] })).toEqual([])
+    expect(sharedDays([week()], [{ ...week(), weekStart: sunday + 5 }], sunday)).toEqual([sunday + 5, sunday + 6])
+    expect(sharedDays([week()], [{ ...week(), weekStart: sunday + 7 }], sunday)).toEqual([])
   })
   it('never suggests a day with unread hours, whoever it belongs to', () => {
     const unread = { ...week(), unclear: [sunday, sunday + 3] }
-    const days = (a: typeof unread, b: typeof unread) => rankWindows(a, b, options).map((w) => w.day - sunday)
-    const clear = { ...week(), unclear: [] }
+    const days = (a: typeof unread, b: typeof unread) => rankWindows([a], [b], sunday, options).map((w) => w.day - sunday)
+    const clear = week()
     expect(days(unread, clear)).toEqual([1, 2, 4, 5, 6])
     expect(days(clear, unread)).toEqual([1, 2, 4, 5, 6])
   })
