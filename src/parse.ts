@@ -60,8 +60,17 @@ const tidyName = (name: string): string => name.replace(/([וי])ו(?=\s|$)/g, '
  */
 export const sameName = (a: string, b: string): boolean => foldName(a) === foldName(b)
 
+/**
+ * The names in a cell. The Hebrew reader turns hours into signs and stray letters, such as "0 =ד ך=", so a
+ * line with "=" counts only when it is all there is: a name must never be lost.
+ */
 function namesIn(cell: string): string[] {
-  return cell
+  const clean = namesOf(cell.split('\n').filter((line) => !line.includes('=')).join('\n'))
+  return clean.length ? clean : namesOf(cell)
+}
+
+function namesOf(text: string): string[] {
+  return text
     .replace(/\([^)]*\)?/g, '\n')
     .split(/[\n+,&]/)
     .map((part) => part.replace(/[^\p{L}\s'"׳״]/gu, ' ').replace(/\s+/g, ' ').trim())
