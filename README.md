@@ -36,7 +36,7 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages. `npm run deploy` tests, builds and publishes to the `gh-pages` branch (it needs the `gh` CLI, signed in).
+`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages. `npm run deploy` tests, builds and publishes to the `gh-pages` branch.
 
 | File | Role |
 | --- | --- |

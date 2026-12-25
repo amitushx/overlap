@@ -15,4 +15,4 @@ cd "$site"
 git init -q -b gh-pages
 git add -A
 git -c user.name="$name" -c user.email="$email" commit -q -m "Deploy $source"
-git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q --force "$remote" gh-pages
+git push -q --force "$remote" gh-pages
