@@ -1,0 +1,7 @@
+node_modules
+dist
+# Real schedules contain other people's names: never commit them
+private
+*.log
+.DS_Store
+public/ocr

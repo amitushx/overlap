@@ -1,0 +1,9 @@
+{
+  "name": "Overlap",
+  "short_name": "Overlap",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#eef0fb",
+  "theme_color": "#eef0fb",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

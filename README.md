@@ -1,0 +1,46 @@
+# Overlap
+
+Two people, two work schedules, one question: when are we both free?
+
+Add a screenshot of each schedule and Overlap shows the best times that week to meet. It is a static web app made for phones, with no backend and no account.
+
+## What it reads
+
+- **Personal shift lists**, such as a shift app's "my shifts" page: a date followed by the hours worked.
+- **Team rotas**: a ruled table with a date per column and names in the cells. You tap your name once and it collects your shifts. Hebrew and English names work, and so do right-to-left tables.
+
+Dates are read day first (28/12). You can check and correct every shift before saving, or type the week in by hand.
+
+Photos taken at an angle and tables without grid lines are not supported.
+
+## How it ranks times
+
+- It looks between 09:00 and midnight.
+- An hour between 18:00 and 23:00 counts four times as much as an afternoon hour.
+- Travel time (30 minutes by default) is kept clear on both sides of each shift.
+- After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
+- Only days covered by both schedules are compared.
+
+## Privacy
+
+Screenshots are read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), using an engine and language files served with the app. Screenshots and shifts are stored in that browser's `localStorage` and are not sent anywhere.
+
+A team rota contains other people's names. Keep real screenshots out of this repository; the `private/` folder is ignored by git for local testing.
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages.
+
+| File | Role |
+| --- | --- |
+| `src/grid.ts` | Finds the cells of a ruled table |
+| `src/reader.ts` | Runs OCR on a screenshot |
+| `src/parse.ts` | Turns OCR text into shifts |
+| `src/overlap.ts` | Finds and ranks shared free time |
+| `src/store.ts` | Saves to `localStorage` |
+| `src/main.ts` | The interface |
