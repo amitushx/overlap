@@ -38,11 +38,6 @@ export function clock(minutes: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
 
-export function parseClock(value: string): number | null {
-  const m = /^(\d{1,2}):(\d\d)$/.exec(value)
-  return m && +m[1]! < 24 && +m[2]! < 60 ? +m[1]! * 60 + +m[2]! : null
-}
-
 export const sortShifts = (shifts: Shift[]): Shift[] =>
   shifts.toSorted((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
 
@@ -51,3 +46,29 @@ export const sameShift = (a: Shift, b: Shift): boolean => a.day === b.day && a.s
 /** Drops exact repeats, which happen when a screenshot shows the same shift twice. */
 export const uniqueShifts = (shifts: Shift[]): Shift[] =>
   sortShifts(shifts).filter((s, i, all) => i === 0 || !sameShift(s, all[i - 1]!))
+
+/** A time as people type it: 9, 930, 0930, 9:30 or 9.30. */
+export function typedTime(text: string): number | null {
+  const [, h, m] = /^\s*(\d{1,2})(?:\s*[:.,]?\s*(\d{2}))?\s*$/.exec(text) ?? []
+  if (h === undefined) return null
+  const [hour, minute] = [Number(h), Number(m ?? 0)]
+  if (hour === 24 && minute === 0) return 0
+  return hour < 24 && minute < 60 ? hour * 60 + minute : null
+}
+
+const dayFromUtc = (year: number, month: number, date: number): Day => Date.UTC(year, month, date) / 86_400_000
+
+export function monthStart(day: Day): Day {
+  const date = fromDay(day)
+  return dayFromUtc(date.getUTCFullYear(), date.getUTCMonth(), 1)
+}
+
+/** Six whole weeks around the month of a day, so every month is as tall. */
+export const monthDays = (day: Day): Day[] => Array.from({ length: 42 }, (_, i) => sundayOf(monthStart(day)) + i)
+
+/** The same date in the month after or before, or that month's last day when it is shorter. */
+export function nextMonth(day: Day, by: 1 | -1): Day {
+  const date = fromDay(day)
+  const [year, month] = [date.getUTCFullYear(), date.getUTCMonth() + by]
+  return Math.min(dayFromUtc(year, month, date.getUTCDate()), dayFromUtc(year, month + 1, 0))
+}

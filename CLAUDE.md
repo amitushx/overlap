@@ -62,12 +62,12 @@ which file does what.
   her other sites on the same address: only ever delete `overlap-` ones.
 - Wide windows (0.10.0): two columns, the answer beside the week. Chosen over
   the week across the whole width. Narrow windows keep the phone layout.
+- Fields (0.11.0): times are typed or picked from a list of half hours. Chosen
+  over minus and plus. The date opens a small calendar with the week marked.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Design polish: styled time and date fields (type, or pick from a list of
-   half hours; chosen over minus and plus; the date opens a small calendar),
-   then softer transitions.
+1. Design polish: softer transitions.
 2. Idea: share the best time as a message.
