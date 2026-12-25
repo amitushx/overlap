@@ -177,6 +177,17 @@ export async function smoke(page, url) {
   await page.click('.weeks [data-side="next"]')
   assert.notEqual(await page.textContent('.weeks strong'), first)
 
+  // A wide window shows the week beside the answer, and a phone shows it below.
+  const beside = () => page.evaluate(() => {
+    const [best, week] = ['.best', '.week'].map((selector) => document.querySelector(selector).getBoundingClientRect())
+    return week.left > best.right && Math.abs(week.top - best.top) < 20
+  })
+  assert.equal(await beside(), false)
+  const phone = page.viewportSize() ?? { width: 390, height: 844 }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  assert.equal(await beside(), true)
+  await page.setViewportSize(phone)
+
   // Hebrew runs from the right, fits the screen and is remembered.
   await page.click('[data-act="language"]')
   await page.reload()
@@ -229,6 +240,51 @@ export async function smoke(page, url) {
   assert.equal(await page.textContent('[data-act="savepeople"]'), 'Save and delete 1 schedule')
   await page.click('[data-act="savepeople"]')
   assert.equal(await page.textContent('.best p'), 'Best time together')
+
+  // Times are typed or picked, always in 24 hours.
+  await page.click('.person [data-act="edit"][data-who="0"]')
+  const start = page.locator('#sheet [data-edge="start"]').first()
+  assert.equal(await start.inputValue(), '09:00')
+  await start.click()
+  await page.click('.popup [data-value="10:30"]')
+  assert.equal(await start.inputValue(), '10:30')
+  await start.fill('815')
+  await start.press('Enter')
+  assert.equal(await start.inputValue(), '08:15')
+  await start.fill('99')
+  await start.press('Enter')
+  assert.equal(await start.inputValue(), '08:15', 'not a time')
+  // Esc closes the list and not the schedule. The arrows move from where it was.
+  await start.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.popup:not(.closing)').count(), 0)
+  assert.equal(await page.locator('#sheet[open]').count(), 1)
+  await start.press('ArrowDown')
+  await start.press('ArrowDown')
+  await start.press('ArrowDown')
+  await start.press('Enter')
+  assert.equal(await start.inputValue(), '08:30')
+  // Removing a shift leaves nothing of it behind.
+  const rows = await page.locator('#sheet .shift').count()
+  await page.click('#sheet [data-act="add"]')
+  assert.equal(await page.locator('#sheet .shift').count(), rows + 1)
+  await page.locator('#sheet [data-act="remove"]').first().click()
+  await page.waitForSelector('.ghost', { state: 'detached' })
+  assert.equal(await page.locator('#sheet .shift').count(), rows)
+  // The calendar moves the week, and the shifts go with it.
+  await page.click('#sheet [data-picker="date"]')
+  assert.equal(await page.locator('.calendar .in').count(), 7)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  assert.match(await page.textContent('#sheet .notice'), /already covers those dates/)
+  await page.click('[data-act="close"]')
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+  await page.click('[data-setting="minLength"] + button')
+  await page.click('.popup [data-value="240"]')
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('overlap:v1')).minLength), 240)
+  assert.equal(await page.textContent('#minLength-value'), '4 h')
+  assert.equal(await page.locator('#sheet .sheet').count(), 0, 'a closed schedule is cleared')
 
   // Closing asks only when something would be lost.
   const title = () => page.textContent('#question[open] h2')

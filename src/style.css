@@ -66,7 +66,7 @@ h1 { font-size: clamp(2.1rem, 10.5vw, 3.1rem); line-height: 1.05; font-weight: 7
 h2 { font-size: 1.1rem; font-weight: 600; line-height: 1.3; }
 small { font-size: 0.875rem; color: var(--soft); }
 ul { list-style: none; padding: 0; }
-button, input, select { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
 
 button { min-height: 44px; border: 0; border-radius: 10px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 500; touch-action: manipulation; }
@@ -74,15 +74,28 @@ button { min-height: 44px; border: 0; border-radius: 10px; padding: 0.5rem 1rem;
 .choice { background: var(--card); color: var(--action); }
 .choices { display: grid; gap: 0.6rem; }
 .quiet { background: none; color: var(--action); padding-inline: 0.5rem; }
-input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0.4rem 0.7rem; }
+input, .pick { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0.4rem 0.7rem; }
 
 .turn { display: grid; gap: inherit; min-width: 0; }
+.columns > div { position: relative; }
+.columns > div, .columns > div > .ghost { display: grid; gap: 1.75rem; min-width: 0; align-content: start; }
+/* From about two thirds of a laptop screen, the week sits beside the answer. */
+@media (min-width: 56rem) {
+  main:has(.columns) { max-width: 68rem; }
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; }
+  main > .weeks { width: 100%; max-width: 28rem; justify-self: center; }
+  .columns .people { grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+  .columns .people > .withicon { grid-column: 1 / -1; }
+  .columns .person .quiet { padding-inline: 0.5rem; }
+}
 .turn.next { --from: 28px; animation: turn 0.5s var(--spring); }
 .turn.back { --from: -28px; animation: turn 0.5s var(--spring); }
 @keyframes turn { from { opacity: 0; transform: translateX(calc(var(--from) * var(--way))); } }
-.turn.fade { animation: fade 0.4s ease-out; }
+.turn.fade, .sheet.fade { animation: fade 0.4s ease-out; }
+.ghost { position: absolute; inset-inline: 0; pointer-events: none; }
+.changing { overflow: clip; }
 @keyframes fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .turn, .added, .raised, .seg::before, .sheet.next { animation: none !important; } .each { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .turn, .added, .raised, .seg::before, .sheet.next, .sheet.fade, .month { animation: none !important; } .each, .popup, .pick .icon { transition: none; } }
 .weeks { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
 .weeks strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .weeks button { padding: 0; display: grid; place-items: center; }
@@ -143,7 +156,7 @@ input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 
 .ticks span:last-child { transform: translateX(calc(-100% * var(--way))); }
 
 .settings { display: grid; gap: 0.6rem; }
-.settings label, .field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 
 .people { display: grid; gap: 0.75rem; }
 .person { background: var(--card); border-radius: 14px; padding: 1rem; }
@@ -175,14 +188,48 @@ dialog::backdrop { background: rgb(10 8 30 / 0.5); }
 #question p { margin: 0.35rem 0 1.1rem; color: var(--soft); }
 #question, #question::backdrop { opacity: 0; transition: opacity 0.2s, transform 0.5s var(--spring), display 0.2s allow-discrete, overlay 0.2s allow-discrete; }
 #question { transform: translateY(20px); }
+#sheet, #sheet::backdrop { opacity: 0; transition: opacity 0.25s, transform 0.5s var(--spring), display 0.35s allow-discrete, overlay 0.35s allow-discrete; }
+#sheet { transform: translateY(56px); }
+#sheet:not([open]) { pointer-events: none; }
+#sheet[open], #sheet[open]::backdrop { opacity: 1; transform: none; }
+@starting-style { #sheet[open], #sheet[open]::backdrop { opacity: 0; } #sheet[open] { transform: translateY(56px); } }
 #question[open], #question[open]::backdrop { opacity: 1; transform: none; }
 @starting-style { #question[open], #question[open]::backdrop { opacity: 0; } #question[open] { transform: translateY(20px); } }
-@media (prefers-reduced-motion: reduce) { #question, #question::backdrop { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #question, #question::backdrop, #sheet, #sheet::backdrop { transition: none; } }
 body:has(dialog[open]) { overflow: hidden; }
 .sheet { grid-template-columns: minmax(0, 1fr); display: grid; gap: 1.1rem; padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
 .bar { display: flex; align-items: center; justify-content: space-between; }
 .bar h2 { font-size: 1.35rem; }
-.field input { width: 11.5rem; }
+.pick { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.pick .icon { color: var(--action); transition: rotate 0.5s var(--spring); }
+.pick[aria-expanded='true'] .icon { rotate: 180deg; }
+.picker { position: relative; }
+.popup { position: absolute; z-index: 5; inset-block-start: calc(100% + 6px); inset-inline-start: 0; min-width: 100%; scroll-margin: 1rem 0 5.5rem; padding: 5px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgb(10 5 40 / 0.2); transition: opacity 0.16s, translate 0.5s var(--spring); }
+.times { max-height: 15.5rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.popup.above { inset-block: auto calc(100% + 6px); }
+.end .popup { inset-inline: auto 0; }
+@starting-style { .popup { opacity: 0; translate: 0 -8px; } }
+.popup.closing { opacity: 0; pointer-events: none; }
+.popup [role='option'] { min-height: 40px; display: flex; align-items: center; padding: 0 0.8rem; border-radius: 9px; white-space: nowrap; cursor: pointer; font-variant-numeric: tabular-nums; }
+.popup [role='option']:hover, .popup .active, .month button:hover { background: var(--page); }
+.popup [aria-selected='true'], .popup [aria-selected='true']:hover { background: var(--action); color: var(--on-both); }
+.popup .active { outline: 2px solid var(--action); outline-offset: -2px; }
+.popup .active[aria-selected='true'] { outline-color: var(--on-both); }
+.calendar { width: min(20rem, calc(100vw - 2rem)); overflow: hidden; padding: 0.6rem; }
+.monthbar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+.monthbar strong { font-weight: 600; }
+.monthbar button { padding: 0; display: grid; place-items: center; }
+.arrow { width: 1.4rem; height: 1.4rem; scale: var(--way) 1; }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
+.month.next { --from: 28px; animation: turn 0.5s var(--spring); }
+.month.back { --from: -28px; animation: turn 0.5s var(--spring); }
+.month button { min-height: 40px; padding: 0; background: none; font-weight: 400; font-variant-numeric: tabular-nums; }
+.month .other { color: var(--soft); }
+.month .in, .month .in:hover { background: var(--action); color: var(--on-both); border-radius: 0; }
+.month .first, .month .in:nth-child(7n + 1) { border-start-start-radius: 10px; border-end-start-radius: 10px; }
+.month .last, .month .in:nth-child(7n) { border-start-end-radius: 10px; border-end-end-radius: 10px; }
+.month button:focus-visible { outline-offset: -3px; }
+.month .in:focus-visible { outline-color: var(--on-both); }
 .reading { display: grid; gap: 1rem; padding-block: 2rem; }
 progress { width: 100%; height: 10px; accent-color: var(--action); }
 .names { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
@@ -217,13 +264,14 @@ progress { width: 100%; height: 10px; accent-color: var(--action); }
 .shot summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--action); font-weight: 500; }
 .shot div { overflow: auto; max-height: 60vh; border-radius: 10px; }
 .shot img { display: block; max-width: none; height: auto; }
-.days li { border-top: 1px solid var(--line); padding: 0.4rem 0 0.7rem; }
+.days li { position: relative; border-top: 1px solid var(--line); padding: 0.4rem 0 0.7rem; }
 .dayhead { min-height: 44px; display: flex; align-items: center; gap: 0.4rem; }
 .dayhead button { margin-inline-start: auto; }
 .shift + .notice { margin-top: 0.6rem; }
 .off { color: var(--soft); }
 .shift { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; }
-.shift input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
-/* Dates and times read left to right in every language, and so do screenshots. */
-input[type='time'], input[type='date'], .shot div { direction: ltr; }
+.shift .picker { flex: 1; min-width: 0; }
+.shift input { width: 100%; font-variant-numeric: tabular-nums; }
+/* Times read left to right in every language, and so do screenshots. */
+[data-picker='time'], .times, .shot div { direction: ltr; }
 .save { position: sticky; bottom: calc(0.75rem + env(safe-area-inset-bottom)); min-height: 52px; }

@@ -4,9 +4,11 @@ import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans,
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
+import { redrawAnswer, redrawDay } from './motion.ts'
 import { keepOffline, readerKept } from './offline.ts'
+import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
-import { clock, dayToIso, fromDay, isoToDay, makeShift, parseClock, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
+import { clock, fromDay, isoToDay, makeShift, typedTime, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
 import { clear, emptyPerson, emptyState, load, MAX_PEOPLE, save, type Shot } from './store.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
 import { languageNames, otherLanguage, pickLanguage, texts } from './text.ts'
@@ -162,13 +164,14 @@ function render(): void {
   const { starts, index } = pages()
   const page = starts[index]
   const ready = page !== undefined && state.people.every((p) => p.weeks.length)
+  const { answer, week } = ready ? results(page) : { answer: intro(), week: '' }
   app.innerHTML = `
     ${header()}
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}
     ${ready ? weekNav('page', starts.map((s) => weekLabel(s)), index) : ''}
-    <div class="turn">${ready ? results(page) : intro()}
-    <section class="people" aria-label="${t.schedules}">${state.people.map((_, who) => personCard(who, page)).join('')}
-      <button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button></section></div>
+    <div class="turn columns"><div>${answer}</div>
+    <div>${week}<section class="people" aria-label="${t.schedules}">${state.people.map((_, who) => personCard(who, page)).join('')}
+      <button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button></section></div></div>
     <p class="privacy">${t.privacy}
       <button class="quiet danger" data-act="deleteall">${t.deleteAll}</button></p>`
 }
@@ -246,10 +249,11 @@ const NEAR_MISSES = 3
 /** Whether part of a stretch is within the hours the app looks at. */
 const isShown = ([start, end]: Span) => start < DAY_END && end > DAY_START
 
-function results(page: Day): string {
+/** The best times, and the week they come from. A wide window shows them side by side. */
+function results(page: Day): { answer: string; week: string } {
   const all = everyone()
   const days = sharedDays(all, page)
-  if (days.length === 0) return nothingShared(page)
+  if (days.length === 0) return { answer: nothingShared(page), week: '' }
   const clockNow = new Date()
   const now = { day: today(), minute: clockNow.getHours() * 60 + clockNow.getMinutes() }
   const options = { minLength: state.minLength, buffer: state.buffer, now }
@@ -271,14 +275,15 @@ function results(page: Day): string {
   } else {
     hero = `<section class="hero"><h1>${t.noTime}</h1><p>${t.noTimeText}</p></section>`
   }
-  return `${hero}
+  const answer = `${hero}
     ${others.length ? `<section><h2>${t.alsoPossible}</h2><ul class="options">${others.map(option).join('')}</ul></section>` : ''}
-    ${near.length ? `<section><h2>${t.almostEveryone}</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}
-    ${weekView(all, days)}
+    ${near.length ? `<section><h2>${t.almostEveryone}</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}`
+  const week = `${weekView(all, days)}
     <section class="settings" aria-label="${t.preferences}">
       ${select('minLength', t.minLength, [60, 120, 180, 240], state.minLength)}
       ${select('buffer', t.buffer, [0, 15, 30, 45, 60, 90], state.buffer)}
     </section>`
+  return { answer, week }
 }
 
 const optionRow = (title: string, w: Window) => `<li>
@@ -289,10 +294,7 @@ const optionRow = (title: string, w: Window) => `<li>
 const option = (w: Window) => optionRow(`${longDay(w.day)} ${t.parts[describeWindow(w)]}`, w)
 const nearOption = (w: NearMiss) => optionRow(t.without(longDay(w.day), nameTag(w.without)), w)
 
-const select = (key: string, label: string, values: number[], current: number) => `<label>${label}
-  <select data-setting="${key}">${values
-    .map((v) => `<option value="${v}"${v === current ? ' selected' : ''}>${v ? t.duration(v) : t.none}</option>`)
-    .join('')}</select></label>`
+const select = (key: string, label: string, values: number[], current: number) => listField(key, label, values.map((v) => [v, v ? t.duration(v) : t.none]), current)
 
 /** Two people get a lane each. In a bigger group, a stronger colour means more people are free. */
 function weekView(all: Week[][], days: Day[]): string {
@@ -300,7 +302,7 @@ function weekView(all: Week[][], days: Day[]): string {
   const range = DAY_END - DAY_START
   const bar = (kind: string) => ([from, to]: Span) => {
     const [start, end] = [Math.max(from, DAY_START), Math.min(to, DAY_END)]
-    return `<i class="${kind}" style="inset-inline-start:${((start - DAY_START) / range) * 100}%;width:${((end - start) / range) * 100}%"></i>`
+    return `<i class="${kind}" style="inset-inline-start:${((start - DAY_START) / range) * 100}%;inset-inline-end:${((DAY_END - end) / range) * 100}%"></i>`
   }
   const lane = (who: Who, day: Day, taken: Span[]) =>
     hiddenSpans(all[who]!, day).filter(isShown).map(bar(`p${who} hidden`)).join('') + freeSpans(taken).map(bar(`p${who}`)).join('')
@@ -643,7 +645,9 @@ async function readInto(who: Who, file: Blob): Promise<void> {
     await createImageBitmap(file).then((bitmap) => bitmap.close(), () => delete shot.image)
   }
   d.reading = null
-  if (draft === d) renderSheet()
+  if (draft !== d) return
+  renderSheet()
+  sheet.querySelector('.sheet')?.classList.add('fade')
 }
 
 function failedSheet(d: Draft, retry: boolean, image: string): string {
@@ -685,7 +689,7 @@ function renderSheet(): void {
       ${hiddenNote(d)}
       ${weekNav('turn', labels, d.weeks.indexOf(d.week))}
       <div class="turn">
-        <label class="field">${t.weekStarting} <input type="date" data-field="week" value="${dayToIso(d.week.weekStart)}" required></label>
+        ${dateField('week', t.weekStarting, d.week.weekStart, d.week.days, format(d.week.weekStart, { day: 'numeric', month: t.month, year: 'numeric' }))}
         ${dayList(d)}
       </div>
       <div class="actions">
@@ -738,8 +742,8 @@ function dayList(d: Draft): string {
       s.day !== day || kept.some((k) => sameShift(k, s))
         ? []
         : [
-            `${kept.length ? `<span class="tag new">${t.isNew}</span>` : ''}<div class="shift"><input type="time" value="${clock(s.start)}" data-index="${index}" data-edge="start" aria-label="${t.startOf(longDay(day))}" required>
-            <span>${t.to}</span><input type="time" value="${clock(s.end)}" data-index="${index}" data-edge="end" aria-label="${t.endOf(longDay(day))}" required>
+            `${kept.length ? `<span class="tag new">${t.isNew}</span>` : ''}<div class="shift">${timeField(s.start, `data-index="${index}" data-edge="start" aria-label="${t.startOf(longDay(day))}"`)}
+            <span>${t.to}</span>${timeField(s.end, `data-index="${index}" data-edge="end" aria-label="${t.endOf(longDay(day))}"`)}
             <button class="quiet" data-act="remove" data-index="${index}" aria-label="${t.removeShift(longDay(day), clock(s.start))}">${t.remove}</button></div>`,
           ],
     )
@@ -763,6 +767,12 @@ function dayList(d: Draft): string {
 }
 
 // ---- Events ----
+
+/** Draws the sheet again after one of its days changed. */
+function drawDay(day: Day, gone: HTMLElement | null = null): void {
+  redrawDay(() => sheet.querySelector(`.days [data-day="${day}"]`), renderSheet, gone)
+  sheet.querySelector<HTMLElement>(`.dayhead [data-act="add"][data-day="${day}"]`)?.focus({ preventScroll: true })
+}
 
 function settle(d: Draft, day: Day): void {
   d.week.unclear = d.week.unclear.filter((u) => u !== day)
@@ -870,17 +880,16 @@ function act(button: HTMLElement): void {
       const day = Number(button.dataset.day)
       d.week.shifts = sortShifts([...d.week.shifts, makeShift(day, 9 * 60, 17 * 60)])
       settle(d, day)
-      break
+      return drawDay(day)
     }
     case 'settle':
       settle(d, Number(button.dataset.day))
-      break
+      return drawDay(Number(button.dataset.day))
     case 'reveal':
       delete d.week.hidden
       break
     case 'remove':
-      d.week.shifts.splice(Number(button.dataset.index), 1)
-      break
+      return drawDay(d.week.shifts.splice(Number(button.dataset.index), 1)[0]!.day, button.closest<HTMLElement>('.shift'))
     case 'mode': {
       const replace = button.dataset.mode === 'replace'
       if (replace === d.replace) return
@@ -945,12 +954,13 @@ app.addEventListener('input', (event) => {
 })
 
 app.addEventListener('change', (event) => {
-  const input = event.target as HTMLSelectElement
+  const input = event.target as HTMLInputElement
   const key = input.dataset.setting
   if (key !== 'minLength' && key !== 'buffer') return
   state[key] = Number(input.value)
-  persist()
-  app.querySelector<HTMLElement>(`[data-setting="${key}"]`)?.focus()
+  const field = () => app.querySelector<HTMLElement>(`[data-setting="${key}"] + button`)
+  redrawAnswer(() => app.querySelector('.columns > div'), field, persist)
+  field()?.focus({ preventScroll: true })
 })
 
 sheet.addEventListener('change', (event) => {
@@ -960,12 +970,14 @@ sheet.addEventListener('change', (event) => {
     const day = isoToDay(input.value)
     if (day !== null) moveWeek(draft, day - draft.week.weekStart)
     renderSheet()
+    sheet.querySelector<HTMLElement>('[data-field="week"] + button')?.focus({ preventScroll: true })
   } else if (input.dataset.edge) {
     const index = Number(input.dataset.index)
     const shift = draft.week.shifts[index]!
-    const value = parseClock(input.value)
+    const value = typedTime(input.value)
     if (value === null) return void (input.value = clock(input.dataset.edge === 'start' ? shift.start : shift.end))
     const [start, end] = input.dataset.edge === 'start' ? [value, shift.end % 1440] : [shift.start, value]
+    input.value = clock(value)
     draft.week.shifts[index] = { ...shift, ...makeShift(shift.day, start, end) }
     // Only this line: drawing the sheet again would interrupt typing.
     const line = sheet.querySelector('[data-summary]')
@@ -984,12 +996,13 @@ question.addEventListener('submit', (event) => {
 sheet.addEventListener('cancel', (event) => {
   if (!event.cancelable) return
   event.preventDefault()
-  void closeSheet()
+  if (!closePicker(true)) void closeSheet()
 })
 
 sheet.addEventListener('close', () => {
   draft = null
-  sheet.innerHTML = ''
+  // Once it has slid away, unless it was opened again.
+  setTimeout(() => sheet.open || (sheet.innerHTML = ''), 400)
 })
 
 fileInput.addEventListener('change', () => {
@@ -1005,6 +1018,7 @@ calendarInput.addEventListener('change', () => {
 addEventListener('online', () => void checkReader())
 addEventListener('offline', () => void checkReader())
 
+startPickers(() => t)
 applyLanguage()
 render()
 keepOffline()

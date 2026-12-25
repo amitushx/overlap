@@ -2,6 +2,18 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.12.0 - 2026-12-25
+
+- Softer movement: schedules slide in and out, shifts open and close gently, and a new best time fades in.
+
+## 0.11.0 - 2026-12-25
+
+- Times can be typed or picked from a list, always in 24 hours. Dates open a small calendar.
+
+## 0.10.0 - 2026-12-25
+
+- On wide windows, the week sits beside the best times.
+
 ## 0.9.1 - 2026-12-25
 
 - A screenshot that can't be read no longer opens a week of free days. You can try another one or type the hours in.
