@@ -71,6 +71,8 @@ button, input, select { font: inherit; color: inherit; }
 
 button { min-height: 44px; border: 0; border-radius: 10px; padding: 0.5rem 1rem; cursor: pointer; font-weight: 500; touch-action: manipulation; }
 .primary { background: var(--action); color: var(--on-both); }
+.choice { background: var(--card); color: var(--action); }
+.choices { display: grid; gap: 0.6rem; }
 .quiet { background: none; color: var(--action); padding-inline: 0.5rem; }
 input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0.4rem 0.7rem; }
 
@@ -177,7 +179,7 @@ dialog::backdrop { background: rgb(10 8 30 / 0.5); }
 @starting-style { #question[open], #question[open]::backdrop { opacity: 0; } #question[open] { transform: translateY(20px); } }
 @media (prefers-reduced-motion: reduce) { #question, #question::backdrop { transition: none; } }
 body:has(dialog[open]) { overflow: hidden; }
-.sheet { display: grid; gap: 1.1rem; padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
+.sheet { grid-template-columns: minmax(0, 1fr); display: grid; gap: 1.1rem; padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
 .bar { display: flex; align-items: center; justify-content: space-between; }
 .bar h2 { font-size: 1.35rem; }
 .field input { width: 11.5rem; }

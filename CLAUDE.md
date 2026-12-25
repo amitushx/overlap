@@ -53,6 +53,9 @@ which file does what.
   since "ביטול" is already Cancel.
 - Arabic: dropped by Amit (December 2026), no reason given. English and Hebrew
   only; don't suggest it again.
+- Unreadable screenshot (0.9.1): stop, with "Try another screenshot" and "Type
+  it in". Chosen over a week with every day to check, and over days marked
+  "Not filled in".
 - Offline (0.9.0): the 5 MB screenshot reader is kept after its first use.
   Chosen over downloading it on the first visit, and over a download button.
   No offline banner, and new versions come quietly. Caches are shared with

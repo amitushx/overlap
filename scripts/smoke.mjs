@@ -140,6 +140,17 @@ export async function smoke(page, url) {
   await page.waitForSelector('.source[data-act="upload"]:enabled')
   await page.click('[data-act="close"]')
 
+  // A picture without hours never opens a week, which would look free.
+  await upload(page, 0, await list(page, ['Hello there']))
+  assert.match(await page.textContent('#sheet .notice'), /^I couldn’t find any hours/)
+  assert.equal(await page.locator('#sheet .days, #sheet [data-act="save"]').count(), 0)
+  await page.click('#sheet .shot summary')
+  assert.equal(await page.evaluate(() => { const s = document.querySelector('#sheet'); return s.scrollWidth > s.clientWidth }), false, 'a wide picture scrolls inside its own box')
+  await page.click('[data-act="typein"]')
+  await page.waitForSelector('#sheet .days')
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+
   await upload(page, 0, await list(page, [date(1), '09:00-17:00', date(8), '10:00-18:00', date(10), '16:00-23:00']))
   await page.click('[data-act="save"]')
   assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17]], [[8, 10, 18], [10, 16, 23]]], 'shift list')

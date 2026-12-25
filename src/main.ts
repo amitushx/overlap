@@ -35,6 +35,8 @@ interface Draft {
   replace: boolean
   reading: number | null
   message: string
+  /** A screenshot that gave nothing. No week is shown, since its days would look free. */
+  failed: { file: Blob; retry: boolean } | null
   /** `contents` when it opened, to tell whether closing would lose anything. */
   start: string
 }
@@ -487,7 +489,7 @@ async function readCalendar(who: Who, file: Blob): Promise<void> {
 
 function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, day: Day): Draft {
   const { weeks, shots, adding } = structuredClone(source)
-  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, reading: null, message: '', start: '' }
+  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, reading: null, message: '', failed: null, start: '' }
   draft.start = contents(draft)
   renderSheet()
   if (!sheet.open) sheet.showModal()
@@ -593,16 +595,17 @@ function applyPicked(d: Draft, shot: Shot, day: Day): void {
 }
 
 /** Reads a picture without a ruled table: a calendar, a list of shifts, or a list of events. */
-async function usePage(d: Draft, shot: Shot, page: PageRead): Promise<void> {
+async function usePage(d: Draft, shot: Shot, page: PageRead): Promise<boolean> {
   let view = readCalendarView(page.words, page.pixels, shot.readOn)
   if (view?.guessedMonth) view = readCalendarView([...page.words, ...(await page.hebrewHeading())], page.pixels, shot.readOn) ?? view
   const weeks = view?.weeks ?? parseList(page.text, shot.readOn) ?? readEventList(page.text, shot.readOn)
   if (!weeks) {
     d.message = t.noHours
-    return
+    return false
   }
   useWeeks(d, shot, weeks, shot.readOn)
   if (view?.guessedMonth) d.message = t.guessedMonth
+  return true
 }
 
 async function readInto(who: Who, file: Blob): Promise<void> {
@@ -626,14 +629,34 @@ async function readInto(who: Who, file: Blob): Promise<void> {
         shot.table = result.table
         shot.picked = names.filter((n) => d.name && sameName(n, d.name))
         applyPicked(d, shot, shot.readOn)
-      } else d.message = t.noDates
-    } else await usePage(d, shot, result)
+      } else {
+        d.message = t.noDates
+        d.failed = { file, retry: false }
+      }
+    } else if (!(await usePage(d, shot, result))) d.failed = { file, retry: false }
   } catch (error) {
     console.error(error)
-    d.message = error instanceof ReaderMissing ? t.readerMissing : t.imageFailed
+    const retry = error instanceof ReaderMissing
+    d.message = retry ? t.readerMissing : t.imageFailed
+    d.failed = { file, retry }
+    // A file that isn't a picture has nothing to show.
+    await createImageBitmap(file).then((bitmap) => bitmap.close(), () => delete shot.image)
   }
   d.reading = null
   if (draft === d) renderSheet()
+}
+
+function failedSheet(d: Draft, retry: boolean, image: string): string {
+  return `<div class="sheet">
+    <div class="bar"><h2 id="sheet-title">${scheduleOf(d.who)}</h2><button class="quiet" data-act="close">${t.cancel}</button></div>
+    <p class="notice" role="alert">${esc(d.message)}</p>
+    ${image}
+    <div class="choices">
+      ${retry ? `<button class="primary" data-act="retry">${t.tryAgain}</button>` : `<button class="primary" data-act="upload" data-who="${d.who}">${t.tryAnother}</button>`}
+      <button class="choice" data-act="typein">${t.typeIn}</button>
+    </div>
+    <p class="hint">${t.nothingAdded}</p>
+  </div>`
 }
 
 function renderSheet(): void {
@@ -645,6 +668,7 @@ function renderSheet(): void {
   const image = images
     .map((src, i) => `<details class="shot"><summary>${t.showScreenshot}${images.length > 1 ? ` ${i + 1}` : ''}</summary><div><img src="${esc(src)}" alt="${t.uploaded}"></div></details>`)
     .join('')
+  if (d.failed) return void (sheet.innerHTML = failedSheet(d, d.failed.retry, image))
   const needsName = d.adding && names.length > 0 && !shot!.picked.length
   const labels = d.weeks.map((w) => weekLabel(w.weekStart, w.days))
   const replaced = d.adding ? state.people[d.who]!.weeks.filter((w) => daysOf(w).some((day) => d.weeks.some((added) => covers(added, day)))) : []
@@ -823,6 +847,14 @@ function act(button: HTMLElement): void {
   }
   if (!d) return
   switch (button.dataset.act) {
+    case 'retry':
+      return void readInto(d.who, d.failed!.file)
+    case 'typein':
+      d.failed = null
+      d.message = ''
+      renderSheet()
+      sheet.querySelector('.sheet')?.classList.add('next')
+      return
     case 'pick': {
       const name = button.dataset.name!
       const shot = shotOf(d)!
