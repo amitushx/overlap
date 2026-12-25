@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectGrid } from '../src/grid.ts'
-import { busySpans, describeWindow, rankWindows } from '../src/overlap.ts'
+import { busySpans, describeWindow, freeCounts, nearMisses, rankWindows } from '../src/overlap.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from '../src/parse.ts'
-import { emptyState, load, save, upgrade, type OldPerson, type State } from '../src/store.ts'
+import { emptyPerson, emptyState, load, save, upgrade, type OldPerson, type State } from '../src/store.ts'
 import { clock, dayToIso, toDay } from '../src/schedule.ts'
 import { indexFor, mergeWeeks, pageStarts, sharedDays, weeksFromTable, type Week } from '../src/weeks.ts'
 
@@ -97,7 +97,7 @@ describe('several weeks', () => {
     expect(spans(mergeWeeks([block(0, 7, [0, 3, 6])], [block(2, 3)]))).toEqual([[0, 2, [0]], [2, 3, []], [5, 2, [6]]])
   })
   it('has a page for each week either person has', () => {
-    const starts = (a: Week[], b: Week[]) => pageStarts(a, b).map((d) => d - sunday)
+    const starts = (a: Week[], b: Week[]) => pageStarts([a, b]).map((d) => d - sunday)
     expect(starts([block(0), block(7)], [block(0), block(21)])).toEqual([0, 7, 21])
     expect(starts([block(1)], [block(1)])).toEqual([1])
     expect(starts([block(0)], [block(1)])).toEqual([0])
@@ -109,7 +109,7 @@ describe('several weeks', () => {
   it('counts a night shift from the week before', () => {
     const late = { ...block(0), shifts: [{ day: sunday + 6, start: 1200, end: 1620 }] }
     const both = [late, block(7)]
-    expect(rankWindows(both, both, sunday + 7, { minLength: 60, buffer: 30 }).at(-1)).toMatchObject({ day: sunday + 7, start: 11 * 60 })
+    expect(rankWindows([both, both], sunday + 7, { minLength: 60, buffer: 30 }).at(-1)).toMatchObject({ day: sunday + 7, start: 11 * 60 })
   })
 })
 
@@ -131,7 +131,7 @@ describe('saving', () => {
       name: 'Tamar',
       weeks: [{ weekStart: sunday + from, days: 7, shifts: [], unclear: [], shot: 1 }],
       shots: [{ id: 1, readOn: near, image: 'x'.repeat(1000), picked: [] }],
-    })) as unknown as State['people'],
+    })),
   })
   it('gives up the oldest screenshot when storage is full', () => {
     stub(1900)
@@ -139,6 +139,12 @@ describe('saving', () => {
     expect(save(s)).toBe(true)
     expect(s.people.map((p) => p.shots[0]!.image?.length)).toEqual([undefined, 1000])
     expect(load()).toEqual(JSON.parse(JSON.stringify(s)))
+  })
+  it('keeps groups', () => {
+    stub(9999)
+    const s = { ...emptyState(), people: ['Tamar', 'Gil', 'Noa'].map((name) => emptyPerson(name)) }
+    save(s)
+    expect(load()).toEqual(s)
   })
   it('leaves everything in place when nothing fits', () => {
     stub(10)
@@ -167,12 +173,12 @@ describe('ranking', () => {
   })
   it('puts a shared evening ahead of a longer daytime', () => {
     const everyOther = [2, 3, 4, 5, 6].map((d) => [d, 0, 24] as [number, number, number])
-    const best = rankWindows([week([0, 18, 24], ...everyOther)], [week([1, 9, 17], ...everyOther)], sunday, options)
+    const best = rankWindows([[week([0, 18, 24], ...everyOther)], [week([1, 9, 17], ...everyOther)]], sunday, options)
     expect(best.map((w) => [w.day - sunday, w.start / 60, w.end / 60])).toEqual([[1, 17.5, 23.5], [0, 9, 17.5]])
   })
   it('leaves out times that have passed', () => {
     const now = { day: sunday + 6, minute: 14 * 60 + 5 }
-    const left = rankWindows([week()], [week()], sunday, { ...options, now })
+    const left = rankWindows([[week()], [week()]], sunday, { ...options, now })
     expect(left.map((w) => [w.day - sunday, w.start])).toEqual([[6, 14 * 60 + 15]])
   })
   it('leaves time to sleep after a night shift', () => {
@@ -182,15 +188,45 @@ describe('ranking', () => {
     expect(busySpans([{ day: sunday, start: 960, end: 1440 }], sunday + 1, 30)).toEqual([[0, 30]])
   })
   it('only compares days both schedules cover', () => {
-    expect(sharedDays([week()], [{ ...week(), weekStart: sunday + 5 }], sunday)).toEqual([sunday + 5, sunday + 6])
-    expect(sharedDays([week()], [{ ...week(), weekStart: sunday + 7 }], sunday)).toEqual([])
+    expect(sharedDays([[week()], [{ ...week(), weekStart: sunday + 5 }]], sunday)).toEqual([sunday + 5, sunday + 6])
+    expect(sharedDays([[week()], [{ ...week(), weekStart: sunday + 7 }]], sunday)).toEqual([])
   })
   it('never suggests a day with unread hours, whoever it belongs to', () => {
     const unread = { ...week(), unclear: [sunday, sunday + 3] }
-    const days = (a: typeof unread, b: typeof unread) => rankWindows([a], [b], sunday, options).map((w) => w.day - sunday)
+    const days = (a: typeof unread, b: typeof unread) => rankWindows([[a], [b]], sunday, options).map((w) => w.day - sunday)
     const clear = week()
     expect(days(unread, clear)).toEqual([1, 2, 4, 5, 6])
     expect(days(clear, unread)).toEqual([1, 2, 4, 5, 6])
+  })
+  describe('in a group', () => {
+    const off = [1, 2, 3, 4, 5, 6].map((d) => [d, 0, 24] as [number, number, number])
+    const free = [week(...off)]
+    const works = (from: number, to: number) => [week([0, from, to], ...off)]
+    const near = (...all: (typeof free)[]) => nearMisses(all, sunday, options).map((w) => [w.without, w.day - sunday, w.start / 60, w.end / 60])
+    it('needs everyone to be free', () => {
+      const best = rankWindows([free, works(9, 12), works(15, 24)], sunday, options)
+      expect(best.map((w) => [w.start / 60, w.end / 60])).toEqual([[12.5, 14.5]])
+    })
+    it('only compares days that everyone covers', () => {
+      expect(rankWindows([free, free, []], sunday, options)).toEqual([])
+      expect(near(free, free, [])).toEqual([])
+    })
+    it('offers times that suit all but one', () => {
+      expect(near(free, works(9, 24), free)).toEqual([[1, 0, 9, 23.5]])
+      expect(near(free, works(9, 24), works(9, 24))).toEqual([])
+    })
+    it('leaves out near misses that overlap a time for everyone, and pairs', () => {
+      expect(near(free, works(9, 12), free)).toEqual([])
+      expect(near(free, works(9, 24))).toEqual([])
+    })
+    it('never calls someone busy when their hours are unread', () => {
+      expect(near(free, [{ ...week(...off), unclear: [sunday] }], free)).toEqual([])
+    })
+    it('counts who is free through the day', () => {
+      expect(freeCounts([[], [[0, 720]], [[600, 720], [1200, 1440]]]).map((p) => [...p.span, p.count])).toEqual([
+        [540, 600, 2], [600, 720, 1], [720, 1200, 3], [1200, 1440, 2],
+      ])
+    })
   })
   it('names windows the way people do', () => {
     const name = (s: number, e: number) => describeWindow({ start: s * 60, end: e * 60 })

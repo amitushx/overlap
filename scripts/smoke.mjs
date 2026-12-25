@@ -1,4 +1,4 @@
-// Opens the site in Chrome and uses it: reads two made-up screenshots and checks the result.
+// Opens the site in Chrome and uses it: names people, reads two made-up screenshots and checks the result.
 // Tests the build in dist/, or a live site: `smoke.mjs https://example.com/overlap/`.
 // CHROME_PATH picks another Chromium-based browser.
 import assert from 'node:assert/strict'
@@ -93,6 +93,10 @@ export async function smoke(page, url) {
   })
 
   await page.goto(url)
+  assert.equal(await page.textContent('h1'), 'Who’s meeting?')
+  await page.fill('[data-row="0"]', 'Maya')
+  await page.fill('[data-row="1"]', 'Rob')
+  await page.click('[data-act="savepeople"]')
   assert.equal(await page.textContent('h1'), 'When are we both free?')
 
   await upload(page, 0, await list(page))
@@ -111,6 +115,24 @@ export async function smoke(page, url) {
   const first = await page.textContent('.weeks strong')
   await page.click('.weeks [data-side="next"]')
   assert.notEqual(await page.textContent('.weeks strong'), first)
+
+  // A third person gets the group view, and removing them brings back the pair.
+  await page.click('.weeks [data-side="back"]')
+  await page.click('[data-act="people"]')
+  await page.click('[data-act="addrow"]')
+  await page.fill('[data-row="2"]', 'Noa')
+  await page.click('[data-act="savepeople"]')
+  assert.equal(await page.textContent('h1'), 'One more to go')
+  await page.click('[data-act="manual"][data-who="2"]')
+  await page.click('[data-act="save"]')
+  assert.equal(await page.textContent('.best p'), 'Best time for all 3')
+  await page.click('[data-act="day"]')
+  await page.waitForSelector('[aria-expanded="true"] + .each .track')
+  await page.click('[data-act="people"]')
+  await page.click('[data-act="droprow"][data-row="2"]')
+  assert.equal(await page.textContent('[data-act="savepeople"]'), 'Save and delete 1 schedule')
+  await page.click('[data-act="savepeople"]')
+  assert.equal(await page.textContent('.best p'), 'Best time together')
 
   assert.deepEqual(problems, [])
 }

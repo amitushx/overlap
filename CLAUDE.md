@@ -1,6 +1,6 @@
 # Overlap
 
-A static phone-first web app that finds when two people are both free, from
+A static phone-first web app that finds when two to six people are all free, from
 screenshots of their work schedules. The README covers how it works and
 which file does what.
 
@@ -32,13 +32,19 @@ which file does what.
   an empty dashed row, and over stripes with a note under the best time.
 - Several weeks (0.2.0): keep them all, with arrows. Chosen over picking
   one week, and over one long list of all weeks.
+- Groups (0.3.0): names first, then schedules. The week is shaded by how many
+  are free, with each person a tap away. Chosen over a lane per person, and
+  over lanes for small groups. Two people keep their two lanes.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Confirm before Cancel discards edits; a way to delete saved data.
-2. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
-3. Offline use.
-4. Design polish: softer transitions, styled time and date fields, wide windows.
-5. Idea: share the best time as a message.
+1. A new screenshot adds to a schedule by default, without repeating hours,
+   with "Replace week" for a changed rota. Then calendar files (.ics), then
+   calendar screenshots.
+2. Confirm before Cancel discards edits; a way to delete saved data.
+3. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
+4. Offline use.
+5. Design polish: softer transitions, styled time and date fields, wide windows.
+6. Idea: share the best time as a message.

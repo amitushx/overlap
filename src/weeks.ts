@@ -58,20 +58,22 @@ export function mergeWeeks(saved: Week[], added: Week[]): Week[] {
   return sortWeeks([...kept, ...added])
 }
 
-/** The days of a page that both schedules cover. */
-export const sharedDays = (a: Week[], b: Week[], page: Day): Day[] =>
-  dayRange(page, WEEK_DAYS).filter((day) => a.some((w) => covers(w, day)) && b.some((w) => covers(w, day)))
+export const isKnown = (weeks: Week[], day: Day): boolean => weeks.some((w) => covers(w, day))
+
+/** The days of a page that every schedule covers. */
+export const sharedDays = (everyone: Week[][], page: Day): Day[] =>
+  dayRange(page, WEEK_DAYS).filter((day) => everyone.every((weeks) => isKnown(weeks, day)))
 
 /**
  * First day of each week worth showing. Weeks start on the day the schedules start on,
  * or on Sunday when they disagree.
  */
-export function pageStarts(a: Week[], b: Week[]): Day[] {
-  const all = [...a, ...b]
+export function pageStarts(everyone: Week[][]): Day[] {
+  const all = everyone.flat()
   const whole = all.filter((w) => w.days === WEEK_DAYS)
   const firstDays = new Set((whole.length ? whole : all).map((w) => weekday(w.weekStart)))
   const first = firstDays.size === 1 ? [...firstDays][0]! : 0
-  const shared = a.flatMap(daysOf).filter((day) => b.some((w) => covers(w, day)))
+  const shared = all.flatMap(daysOf).filter((day) => everyone.every((weeks) => isKnown(weeks, day)))
   const pages = [...all.map(middleOf), ...shared].map((day) => day - ((weekday(day) - first + WEEK_DAYS) % WEEK_DAYS))
   return [...new Set(pages)].sort((x, y) => x - y)
 }

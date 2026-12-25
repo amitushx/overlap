@@ -2,6 +2,12 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.3.0 - 2026-12-25
+
+- Up to six people. Name everyone first, then add their schedules.
+- In a group, the week shows how many are free. Tap a day to see who.
+- When a time suits everyone but one, it's listed too.
+
 ## 0.2.1 - 2026-12-25
 
 For developers:

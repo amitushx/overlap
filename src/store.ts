@@ -22,14 +22,16 @@ export interface Person {
 }
 
 export interface State {
-  people: [Person, Person]
+  /** Between two and `MAX_PEOPLE`. */
+  people: Person[]
   minLength: number
   buffer: number
 }
 
 const KEY = 'overlap:v1'
 
-const emptyPerson = (): Person => ({ name: '', weeks: [], shots: [] })
+export const MAX_PEOPLE = 6
+export const emptyPerson = (name = ''): Person => ({ name, weeks: [], shots: [] })
 export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], minLength: 120, buffer: 30 })
 
 /** How a person was saved before 0.2.0: one week, and before 0.1.1 without its unread days. */
@@ -53,7 +55,7 @@ function findUnclear({ name, schedule }: OldPerson): Day[] {
 export function upgrade(person: Person | OldPerson): Person {
   if ('weeks' in person) return person
   const { name, schedule } = person
-  if (!schedule) return { ...emptyPerson(), name }
+  if (!schedule) return emptyPerson(name)
   const { weekStart, shifts, image, table } = schedule
   const week: Week = { weekStart, days: WEEK_DAYS, shifts, unclear: schedule.unclear ?? findUnclear(person) }
   if (!image && !table) return { name, weeks: [week], shots: [] }
@@ -64,7 +66,7 @@ export function upgrade(person: Person | OldPerson): Person {
 export function load(): State {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (saved?.people?.length !== 2) return emptyState()
+    if (!Array.isArray(saved?.people) || saved.people.length < 2) return emptyState()
     return { ...emptyState(), ...saved, people: saved.people.map(upgrade) }
   } catch {
     return emptyState()

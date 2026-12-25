@@ -1,8 +1,8 @@
 # Overlap
 
-Two people, two work schedules, one question: when are we both free?
+Two to six people, their work schedules, one question: when are we all free?
 
-Add a screenshot of each schedule and Overlap shows the best times that week to meet. It is a static web app made for phones, with no backend and no account.
+Name everyone, add a screenshot of each schedule, and Overlap shows the best times that week to meet. It is a static web app made for phones, with no backend and no account.
 
 **Try it: https://amitushx.github.io/overlap/**
 
@@ -22,7 +22,8 @@ Photos taken at an angle and tables without grid lines are not supported.
 - Travel time (30 minutes by default) is kept clear on both sides of each shift.
 - After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
 - Every week in a screenshot is kept, and arrows move between them. A new screenshot replaces only the weeks it covers.
-- Only days covered by both schedules are compared.
+- Only days covered by every schedule are compared.
+- In a group of three or more, it also lists times that suit everyone but one. The week view's colour gets stronger as more people are free; tap a day to see who.
 - A day whose hours couldn't be read is striped and never suggested until you add the hours or mark it free.
 
 ## Privacy
