@@ -38,12 +38,15 @@ which file does what.
 - New screenshots (0.4.0): add by default, with Replace for a schedule that
   changed. An unread day stays unread until the user settles it, even when
   the added screenshot has hours that day.
+- Calendars (0.5.0): a file before a Google sign-in, which would load from
+  another site and cap users at 100 until Google reviews the app. Event names
+  aren't kept, and a week with no events counts as unknown.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Calendar files (.ics), then calendar screenshots.
+1. Calendar screenshots.
 2. Confirm before Cancel discards edits; a way to delete saved data.
 3. Hebrew, then Arabic, with right-to-left. Reading Arabic names is separate.
 4. Offline use.

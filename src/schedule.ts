@@ -6,6 +6,8 @@ export interface Shift {
   /** Minutes after midnight on `day`. `end` passes 1440 when the shift runs past midnight. */
   start: number
   end: number
+  /** Set when it came from a calendar rather than a work schedule. */
+  event?: true
 }
 
 export const DAY_MINUTES = 1440

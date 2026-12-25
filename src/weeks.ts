@@ -72,7 +72,7 @@ export function combineWeeks(saved: Week[], added: Week[]): Week[] {
     if (!before.length) return week
     return {
       ...week,
-      shifts: uniqueShifts([...week.shifts, ...before.flatMap((w) => w.shifts).filter((s) => covers(week, s.day))]),
+      shifts: uniqueShifts([...before.flatMap((w) => w.shifts).filter((s) => covers(week, s.day)), ...week.shifts]),
       unclear: [...new Set([...week.unclear, ...before.flatMap((w) => w.unclear).filter((day) => covers(week, day))])].sort((a, b) => a - b),
       alsoFrom: [...new Set([...(week.alsoFrom ?? []), ...before.flatMap(shotsOf)])].filter((id) => id !== week.shot),
     }

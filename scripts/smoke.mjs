@@ -71,7 +71,8 @@ function rota(page) {
 
 async function upload(page, who, buffer) {
   const chooser = page.waitForEvent('filechooser')
-  await page.click(`.person [data-act="upload"][data-who="${who}"]`)
+  await page.click(`.person [data-act="sources"][data-who="${who}"]`)
+  await page.click('.source[data-act="upload"]')
   await (await chooser).setFiles({ name: 'schedule.png', mimeType: 'image/png', buffer })
   await page.waitForSelector('#sheet .reading', { state: 'detached', timeout: 120_000 })
 }
@@ -132,8 +133,19 @@ export async function smoke(page, url) {
   await page.fill('[data-row="2"]', 'Noa')
   await page.click('[data-act="savepeople"]')
   assert.equal(await page.textContent('h1'), 'One more to go')
-  await page.click('[data-act="manual"][data-who="2"]')
+  // Her calendar has a class twice a week, and a free day that isn't work.
+  await page.click('.person [data-act="sources"][data-who="2"]')
+  const chooser = page.waitForEvent('filechooser')
+  await page.click('.source[data-act="calendar"]')
+  const day = (offset) => new Date(sunday + offset * DAY).toISOString().slice(0, 10).replaceAll('-', '')
+  await (await chooser).setFiles({ name: 'noa.ics', mimeType: 'text/calendar', buffer: Buffer.from([
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT', `DTSTART:${day(1)}T100000`, `DTEND:${day(1)}T120000`, 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3', 'SUMMARY:Pottery', 'END:VEVENT',
+    'BEGIN:VEVENT', `DTSTART;VALUE=DATE:${day(0)}`, 'TRANSP:TRANSPARENT', 'SUMMARY:Birthday', 'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n')) })
   await page.click('[data-act="save"]')
+  assert.deepEqual(shifts(await saved(page, 2)), [[[1, 10, 12], [3, 10, 12]], [[8, 10, 12]]], 'calendar file')
   assert.equal(await page.textContent('.best p'), 'Best time for all 3')
   await page.click('[data-act="day"]')
   await page.waitForSelector('[aria-expanded="true"] + .each .track')

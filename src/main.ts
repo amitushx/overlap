@@ -1,11 +1,13 @@
 import '@fontsource-variable/rubik'
 import './style.css'
 import { busySpans, DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, isUnclear, nearMisses, rankWindows, type NearMiss, type Span, type Window } from './overlap.ts'
+import { calendarRange, parseCalendar } from './calendar.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
 import { readSchedule, toStoredImage } from './reader.ts'
 import { clock, dayToIso, fromDay, isoToDay, makeShift, parseClock, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
 import { emptyPerson, load, MAX_PEOPLE, save, type Shot } from './store.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
+import { calendarTexts } from './zip.ts'
 
 /** Position in `state.people`. */
 type Who = number
@@ -35,6 +37,7 @@ interface Draft {
 const app = document.querySelector<HTMLElement>('#app')!
 const sheet = document.querySelector<HTMLDialogElement>('#sheet')!
 const fileInput = document.querySelector<HTMLInputElement>('#file')!
+const calendarInput = document.querySelector<HTMLInputElement>('#calendar')!
 
 const state = load()
 let draft: Draft | null = null
@@ -76,7 +79,19 @@ const alertIcon = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><pat
 
 const outline = (path: string) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`
 const plusIcon = outline('M12 5v14M5 12h14')
+/** "4 shifts, 1 event": calendars hold more than work. */
+function counted(shifts: Shift[]): string {
+  const events = shifts.filter((s) => s.event).length
+  const work = shifts.length - events
+  return [work || !events ? plural(work, 'shift') : '', events ? plural(events, 'event') : ''].filter(Boolean).join(', ')
+}
 const crossIcon = outline('M18 6L6 18M6 6l12 12')
+
+const sourceIcons = {
+  upload: outline('M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2M9 13a3 3 0 1 0 6 0a3 3 0 0 0-6 0'),
+  calendar: outline('M14 3v4a1 1 0 0 0 1 1h4M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2zM9 15l3 3l3-3M12 11v7'),
+  manual: outline('M4 20h4L18.500 9.500a2.828 2.828 0 1 0-4-4L4 16v4M13.500 6.500l4 4'),
+}
 
 const chevrons = { back: 'M15 6l-6 6l6 6', next: 'M9 6l6 6l-6 6' }
 
@@ -115,7 +130,7 @@ function render(): void {
     <div class="turn">${ready ? results(page) : intro()}
     <section class="people" aria-label="Schedules">${state.people.map((_, who) => personCard(who, page)).join('')}
       <button class="quiet withicon" data-act="people">${plusIcon}Add or change people</button></section></div>
-    <p class="privacy">Screenshots are read and kept on this device. Nothing is uploaded.</p>`
+    <p class="privacy">Everything is read and kept on this device. Nothing is uploaded.</p>`
 }
 
 const header = '<header><img src="./icon.svg" alt="" width="28" height="28"><span>Overlap</span></header>'
@@ -125,7 +140,7 @@ function intro(): string {
   const pair = state.people.length === 2
   if (missing.length === state.people.length) {
     return `<section class="hero"><h1>When are we ${pair ? 'both' : 'all'} free?</h1>
-      <p>Add a screenshot of each work schedule to find your best time together.</p></section>`
+      <p>Add each person’s schedule to find your best time together.</p></section>`
   }
   return `<section class="hero">
     <h1>${missing.length === 1 ? 'One' : missing.length} more to go</h1>
@@ -133,22 +148,21 @@ function intro(): string {
   </section>`
 }
 
-const addButtons = (who: Who) => `<div class="actions">
-    <button class="primary" data-act="upload" data-who="${who}">Add screenshot</button>
-    <button class="quiet" data-act="manual" data-who="${who}">Type it in</button>
+const addButton = (who: Who) => `<div class="actions">
+    <button class="primary" data-act="sources" data-who="${who}">Add schedule</button>
   </div>`
 
 function personCard(who: Who, page: Day | undefined): string {
   const { weeks } = state.people[who]!
   const title = `<h2><i class="swatch p${who}"></i>${nameTag(who)}</h2>`
-  if (page === undefined || !weeks.length) return `<div class="person">${title}<p>Nothing added yet</p>${addButtons(who)}</div>`
+  if (page === undefined || !weeks.length) return `<div class="person">${title}<p>Nothing added yet</p>${addButton(who)}</div>`
   const days = dayRange(page, WEEK_DAYS)
-  const count = weeks.flatMap((w) => w.shifts).filter((s) => days.includes(s.day)).length
+  const shifts = weeks.flatMap((w) => w.shifts).filter((s) => days.includes(s.day))
   return `<div class="person">${title}
-    <p>${weekLabel(page)}, ${days.some((day) => isKnown(weeks, day)) ? plural(count, 'shift') : 'not added yet'}</p>
+    <p>${weekLabel(page)}, ${days.some((day) => isKnown(weeks, day)) ? counted(shifts) : 'not added yet'}</p>
     <div class="actions">
+      <button class="quiet" data-act="sources" data-who="${who}">Add more</button>
       <button class="quiet" data-act="edit" data-who="${who}">Check or edit</button>
-      <button class="quiet" data-act="upload" data-who="${who}">Add screenshot</button>
     </div>
   </div>`
 }
@@ -160,7 +174,7 @@ function nothingShared(page: Day): string {
   const goal = state.people.length === 2 ? 'your times together' : 'times for everyone'
   if (missing.length === 1) {
     return `<section class="hero"><h1>${scheduleOf(missing[0]!)} is missing</h1>
-      <p>Add ${weekLabel(page)} to see ${goal}.</p>${addButtons(missing[0]!)}</section>`
+      <p>Add ${weekLabel(page)} to see ${goal}.</p>${addButton(missing[0]!)}</section>`
   }
   return `<section class="hero"><h1>${missing.length} schedules are missing</h1>
     <p>Add ${weekLabel(page)} for ${listed(missing.map(nameTag))} to see ${goal}.</p></section>`
@@ -339,6 +353,54 @@ function actOnPeople(s: Setup, button: HTMLElement): void {
   }
 }
 
+// ---- Source chooser ----
+
+type Source = keyof typeof sourceIcons
+
+function openSources(who: Who, problem = ''): void {
+  const source = (act: Source, title: string, text: string) =>
+    `<button class="source" data-act="${act}" data-who="${who}">${sourceIcons[act]}<span><strong>${title}</strong><small>${text}</small></span></button>`
+  draft = null
+  sheet.innerHTML = `<div class="sheet">
+    <div class="bar"><h2 id="sheet-title">Add to ${possessive(who)} schedule</h2><button class="quiet" data-act="close">Cancel</button></div>
+    ${problem ? `<p class="notice" role="alert">${esc(problem)}</p>` : ''}
+    <div class="sources">
+      ${source('upload', 'Screenshot', 'Work rota or shift list')}
+      ${source('calendar', 'Calendar file', 'An .ics or .zip file from Google, Apple or Outlook')}
+      ${source('manual', 'Type it in', 'Add busy hours by hand')}
+    </div>
+    <details class="help"><summary>How do I get a calendar file?</summary><ul>
+      <li><strong>Google:</strong> on a computer, open Google Calendar’s Settings, then Import &amp; export, then Export.</li>
+      <li><strong>Apple:</strong> on a Mac, pick the calendar in Calendar, then File, Export, Export.</li>
+      <li><strong>Outlook:</strong> save the calendar as an iCalendar (.ics) file.</li></ul></details>
+    <p class="privacy">Everything is read on this device. Only the hours are kept from a calendar, not the event names.</p>
+  </div>`
+  if (!sheet.open) sheet.showModal()
+}
+
+async function readCalendar(who: Who, file: Blob): Promise<void> {
+  const { from, weekCount } = calendarRange(today(), everyone())
+  const until = shortDate(from + weekCount * WEEK_DAYS - 1)
+  try {
+    const result = parseCalendar(await calendarTexts(file), from, weekCount)
+    if (!sheet.open) return
+    if (!result) return openSources(who, 'This isn’t a calendar file. Choose an .ics file, or the .zip from Google Calendar.')
+    if (!result.weeks.length) return openSources(who, `There’s nothing in this calendar up to ${until}. Is it the right one?`)
+    const d = openDraft(who, { weeks: result.weeks, shots: [], adding: true }, today())
+    const { unreadable, unknownZones } = result
+    d.message = [
+      result.weeks.length < weekCount ? `Read up to ${until}. Weeks with nothing in them are left out, since they may not be filled in yet.` : '',
+      unreadable.length ? `I couldn’t work out the dates of ${listed(unreadable.map((name) => `“${name}”`))}, so check the days marked below.` : '',
+      unknownZones.length ? `I don’t know the time zone ${listed(unknownZones.map((name) => `“${name}”`))}, so its hours are as written. Check them if it isn’t yours.` : '',
+    ].filter(Boolean).join(' ')
+    renderSheet()
+    sheet.querySelector('.sheet')?.classList.add('next')
+  } catch (error) {
+    console.error(error)
+    if (sheet.open) openSources(who, 'I couldn’t open this file. Try exporting the calendar again.')
+  }
+}
+
 // ---- Schedule sheet ----
 
 function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, day: Day): Draft {
@@ -374,9 +436,9 @@ function summary(d: Draft): string {
   const kept = keptShifts(d)
   const added = d.weeks.flatMap((w) => w.shifts)
   const fresh = added.filter((s) => !kept.some((k) => sameShift(k, s)))
-  if (!added.length) return 'No shifts to add yet.'
+  if (!added.length) return 'Nothing to add yet.'
   const clash = fresh.some((s) => kept.some((k) => k.day === s.day && k.start < s.end && s.start < k.end))
-  return `${plural(added.length, 'shift')} here, ${fresh.length || 'none'} new. ${clash ? 'Some overlap hours you already have. If the schedule changed, replace instead.' : 'What you already have stays.'}`
+  return `${counted(added)} here, ${fresh.length || 'none'} new. ${clash ? 'Some overlap hours you already have. If the schedule changed, replace instead.' : 'What you already have stays.'}`
 }
 
 const namesOf = (shot: Shot | undefined): string[] => (shot?.table ? tableNames(shot.table, shot.readOn) : [])
@@ -505,9 +567,12 @@ function dayList(d: Draft): string {
     const stillUnread = d.adding && !d.replace && isUnclear(state.people[d.who]!.weeks, day)
     const add = (label: string, style: string) =>
       `<button class="${style}" data-act="add" data-day="${day}" aria-label="${label} on ${longDay(day)}">${label}</button>`
-    const settleRow = `<p class="notice">${alertIcon}${rows.length ? 'The name is on this day again, but those hours couldn’t be read.' : 'The name is on this day, but the hours couldn’t be read.'}</p>
+    const problem = shotOf(d)
+      ? `The name is on this day${rows.length ? ' again, but those' : ', but the'} hours couldn’t be read.`
+      : `There may be ${rows.length ? 'more' : 'something'} on this day that couldn’t be read.`
+    const settleRow = `<p class="notice">${alertIcon}${problem}</p>
       <div class="actions">${add('Add hours', 'primary')}
-      <button class="quiet" data-act="settle" data-day="${day}">${rows.length ? 'No other shift' : 'Free that day'}</button></div>`
+      <button class="quiet" data-act="settle" data-day="${day}">${rows.length ? 'Nothing else' : 'Free that day'}</button></div>`
     return `<li data-day="${day}"><div class="dayhead"><strong>${longDay(day)}</strong> <small>${shortDate(day)}</small>
       ${unread ? '' : add('Add shift', 'quiet')}</div>
       ${rows.join('') || (unread ? '' : `<p class="off">${stillUnread ? 'Hours still missing' : 'Free'}</p>`)}
@@ -559,12 +624,19 @@ function act(button: HTMLElement): void {
   const who: Who = Number(button.dataset.who)
   const d = draft
   switch (button.dataset.act) {
+    case 'sources':
+      return openSources(who)
     case 'upload':
+    case 'calendar': {
       uploadFor = who
-      fileInput.value = ''
-      return fileInput.click()
+      const input = button.dataset.act === 'upload' ? fileInput : calendarInput
+      input.value = ''
+      return input.click()
+    }
     case 'manual':
-      return void openBlank(who)
+      openBlank(who)
+      sheet.querySelector('.sheet')?.classList.add('next')
+      return
     case 'edit':
       return edit(who, button.dataset.day)
     case 'page':
@@ -695,7 +767,7 @@ sheet.addEventListener('change', (event) => {
     const value = parseClock(input.value)
     if (value === null) return void (input.value = clock(input.dataset.edge === 'start' ? shift.start : shift.end))
     const [start, end] = input.dataset.edge === 'start' ? [value, shift.end % 1440] : [shift.start, value]
-    draft.week.shifts[index] = makeShift(shift.day, start, end)
+    draft.week.shifts[index] = { ...shift, ...makeShift(shift.day, start, end) }
     // Only this line: drawing the sheet again would interrupt typing.
     const line = sheet.querySelector('[data-summary]')
     if (line) line.textContent = summary(draft)
@@ -710,6 +782,11 @@ sheet.addEventListener('close', () => {
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0]
   if (file) void readInto(uploadFor, file)
+})
+
+calendarInput.addEventListener('change', () => {
+  const file = calendarInput.files?.[0]
+  if (file) void readCalendar(uploadFor, file)
 })
 
 render()

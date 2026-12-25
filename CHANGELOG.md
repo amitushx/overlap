@@ -2,6 +2,10 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.5.0 - 2026-12-25
+
+- Add a calendar file (.ics) from Google, Apple or Outlook. Only the hours are kept, not event names.
+
 ## 0.4.0 - 2026-12-25
 
 - A new screenshot adds to a schedule, without repeating the same hours. Choose Replace when a schedule has changed.
