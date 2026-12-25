@@ -77,6 +77,16 @@ button { min-height: 44px; border: 0; border-radius: 10px; padding: 0.5rem 1rem;
 input, select { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0.4rem 0.7rem; }
 
 .turn { display: grid; gap: inherit; min-width: 0; }
+.columns > div { display: grid; gap: 1.75rem; min-width: 0; align-content: start; }
+/* From about two thirds of a laptop screen, the week sits beside the answer. */
+@media (min-width: 56rem) {
+  main:has(.columns) { max-width: 68rem; }
+  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; }
+  main > .weeks { width: 100%; max-width: 28rem; justify-self: center; }
+  .columns .people { grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+  .columns .people > .withicon { grid-column: 1 / -1; }
+  .columns .person .quiet { padding-inline: 0.5rem; }
+}
 .turn.next { --from: 28px; animation: turn 0.5s var(--spring); }
 .turn.back { --from: -28px; animation: turn 0.5s var(--spring); }
 @keyframes turn { from { opacity: 0; transform: translateX(calc(var(--from) * var(--way))); } }

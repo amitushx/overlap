@@ -162,13 +162,14 @@ function render(): void {
   const { starts, index } = pages()
   const page = starts[index]
   const ready = page !== undefined && state.people.every((p) => p.weeks.length)
+  const { answer, week } = ready ? results(page) : { answer: intro(), week: '' }
   app.innerHTML = `
     ${header()}
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}
     ${ready ? weekNav('page', starts.map((s) => weekLabel(s)), index) : ''}
-    <div class="turn">${ready ? results(page) : intro()}
-    <section class="people" aria-label="${t.schedules}">${state.people.map((_, who) => personCard(who, page)).join('')}
-      <button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button></section></div>
+    <div class="turn columns"><div>${answer}</div>
+    <div>${week}<section class="people" aria-label="${t.schedules}">${state.people.map((_, who) => personCard(who, page)).join('')}
+      <button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button></section></div></div>
     <p class="privacy">${t.privacy}
       <button class="quiet danger" data-act="deleteall">${t.deleteAll}</button></p>`
 }
@@ -246,10 +247,11 @@ const NEAR_MISSES = 3
 /** Whether part of a stretch is within the hours the app looks at. */
 const isShown = ([start, end]: Span) => start < DAY_END && end > DAY_START
 
-function results(page: Day): string {
+/** The best times, and the week they come from. A wide window shows them side by side. */
+function results(page: Day): { answer: string; week: string } {
   const all = everyone()
   const days = sharedDays(all, page)
-  if (days.length === 0) return nothingShared(page)
+  if (days.length === 0) return { answer: nothingShared(page), week: '' }
   const clockNow = new Date()
   const now = { day: today(), minute: clockNow.getHours() * 60 + clockNow.getMinutes() }
   const options = { minLength: state.minLength, buffer: state.buffer, now }
@@ -271,14 +273,15 @@ function results(page: Day): string {
   } else {
     hero = `<section class="hero"><h1>${t.noTime}</h1><p>${t.noTimeText}</p></section>`
   }
-  return `${hero}
+  const answer = `${hero}
     ${others.length ? `<section><h2>${t.alsoPossible}</h2><ul class="options">${others.map(option).join('')}</ul></section>` : ''}
-    ${near.length ? `<section><h2>${t.almostEveryone}</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}
-    ${weekView(all, days)}
+    ${near.length ? `<section><h2>${t.almostEveryone}</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}`
+  const week = `${weekView(all, days)}
     <section class="settings" aria-label="${t.preferences}">
       ${select('minLength', t.minLength, [60, 120, 180, 240], state.minLength)}
       ${select('buffer', t.buffer, [0, 15, 30, 45, 60, 90], state.buffer)}
     </section>`
+  return { answer, week }
 }
 
 const optionRow = (title: string, w: Window) => `<li>

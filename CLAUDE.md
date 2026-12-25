@@ -60,10 +60,14 @@ which file does what.
   Chosen over downloading it on the first visit, and over a download button.
   No offline banner, and new versions come quietly. Caches are shared with
   her other sites on the same address: only ever delete `overlap-` ones.
+- Wide windows (0.10.0): two columns, the answer beside the week. Chosen over
+  the week across the whole width. Narrow windows keep the phone layout.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 
 # Next, one at a time
 
-1. Design polish: softer transitions, styled time and date fields, wide windows.
+1. Design polish: styled time and date fields (type, or pick from a list of
+   half hours; chosen over minus and plus; the date opens a small calendar),
+   then softer transitions.
 2. Idea: share the best time as a message.

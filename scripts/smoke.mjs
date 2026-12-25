@@ -177,6 +177,17 @@ export async function smoke(page, url) {
   await page.click('.weeks [data-side="next"]')
   assert.notEqual(await page.textContent('.weeks strong'), first)
 
+  // A wide window shows the week beside the answer, and a phone shows it below.
+  const beside = () => page.evaluate(() => {
+    const [best, week] = ['.best', '.week'].map((selector) => document.querySelector(selector).getBoundingClientRect())
+    return week.left > best.right && Math.abs(week.top - best.top) < 20
+  })
+  assert.equal(await beside(), false)
+  const phone = page.viewportSize() ?? { width: 390, height: 844 }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  assert.equal(await beside(), true)
+  await page.setViewportSize(phone)
+
   // Hebrew runs from the right, fits the screen and is remembered.
   await page.click('[data-act="language"]')
   await page.reload()
