@@ -8,7 +8,9 @@ which file does what.
 
 - TypeScript and Vite, no framework. Rules live in their own files, with
   tests; `src/main.ts` is only the interface.
-- `npm run check`, then `npm run smoke` (needs Chrome).
+- `npm run check`, then `npm run smoke` (needs Chrome) and
+  `npm run smoke -- --safari`. Without them installed, both run in Docker with
+  `mcr.microsoft.com/playwright`, at the version of `playwright-core`.
 - Every change gets a version in `package.json` and an entry in
   `CHANGELOG.md`. CI checks that they match.
 - **Merging to `main` publishes the live site.** Say so before merging.

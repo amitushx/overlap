@@ -1,6 +1,6 @@
-// Opens the site in Chrome and uses it: names people, reads two made-up screenshots and checks the result.
+// Opens the site in a browser and uses it: names people, reads two made-up screenshots and checks the result.
 // Tests the build in dist/, or a live site: `smoke.mjs https://example.com/overlap/`.
-// CHROME_PATH picks another Chromium-based browser.
+// Uses Chrome, or CHROME_PATH for another Chromium-based browser. With --safari it is Safari's engine, as an iPhone.
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 
@@ -376,7 +376,9 @@ export async function smoke(page, url) {
   // Hebrew first names are read as Hebrew, even beside hours that only the English reader understands.
   await upload(page, 0, await rota(page, ['רוני', 'דניאל']))
   const hebrewNames = await page.locator('[data-act="pick"]').allTextContents()
-  assert.deepEqual(hebrewNames.sort(), ['דניאל', 'רוני'])
+  for (const name of ['דניאל', 'רוני']) assert.ok(hebrewNames.includes(name), `${name} is missing from ${hebrewNames}`)
+  // Browsers draw letters a little differently, so a second spelling is fine. English letters aren't.
+  assert.ok(!hebrewNames.some((name) => /[a-z]/i.test(name)), `Hebrew names read as English: ${hebrewNames}`)
   await page.click('[data-act="close"]')
   await page.click('#question [value="yes"]')
   await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
@@ -426,18 +428,20 @@ export async function smoke(page, url) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { chromium } = await import('playwright-core')
+  const { chromium, devices, webkit } = await import('playwright-core')
   const { preview } = await import('vite')
+  const safari = process.argv.includes('--safari')
+  const site = process.argv.slice(2).find((argument) => !argument.startsWith('--'))
   // The live site sits in a folder, so the test does too.
-  const server = process.argv[2] ? null : await preview({ base: '/overlap/', preview: { port: 4199, strictPort: true } })
+  const server = site ? null : await preview({ base: '/overlap/', preview: { port: 4199, strictPort: true } })
   const executablePath = process.env.CHROME_PATH
-  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
+  const browser = await (safari ? webkit.launch() : chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' }))
   try {
     // A context of its own, so the test can open a second tab beside the first.
-    const context = await browser.newContext({ locale: 'en-GB', viewport: { width: 390, height: 844 } })
+    const context = await browser.newContext({ ...(safari && devices['iPhone 15']), locale: 'en-GB', viewport: { width: 390, height: 844 } })
     const page = await context.newPage()
-    await smoke(page, process.argv[2] ?? 'http://localhost:4199/overlap/')
-    console.log('The page works.')
+    await smoke(page, site ?? 'http://localhost:4199/overlap/')
+    console.log(`The page works in ${safari ? 'Safari’s engine' : 'Chrome'}.`)
   } finally {
     await browser.close()
     await server?.close()

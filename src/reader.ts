@@ -43,7 +43,8 @@ async function startWorker(mode: Mode): Promise<Worker> {
     workerPath: `${ocrPath}worker.min.js`,
     corePath: ocrPath.replace(/\/$/, ''),
     langPath: ocrPath.replace(/\/$/, ''),
-    workerBlobURL: false,
+    // Started directly, several at once, Safari lets only the first use the files sw.js keeps.
+    workerBlobURL: true,
     // sw.js keeps the languages, so a second copy would only take up space.
     cacheMethod: 'none',
     errorHandler: (reason: unknown) => fail(reason),
