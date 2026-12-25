@@ -3,13 +3,14 @@ import './style.css'
 import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans, isUnclear, nearMisses, rankWindows, takenSpans, type NearMiss, type Span, type Window } from './overlap.ts'
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
-import { parseList, parseTable, sameName, tableNames } from './parse.ts'
-import { redrawAnswer, redrawDay, redrawNote } from './motion.ts'
+import { parseList, parseTable, sameName, tableNames, type TableText } from './parse.ts'
+import { redrawAnswer, redrawCard, redrawDay, redrawNote } from './motion.ts'
 import { keepOffline, readerKept } from './offline.ts'
 import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
 import { clock, endsNextDay, fromDay, isoToDay, LONG_SHIFT, makeShift, typedTime, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
 import { changedElsewhere, clear, emptyPerson, emptyState, KEY, load, MAX_PEOPLE, save, type Person, type Shot } from './store.ts'
+import { matchNames, similarFirst } from './rota.ts'
 import { follow, mergeRows, type Row } from './tabs.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
 import { languageNames, otherLanguage, pickLanguage, texts } from './text.ts'
@@ -46,6 +47,19 @@ interface Draft {
   start: string
 }
 
+/** Everyone who may be in one rota, checked together and saved at once. */
+interface Rota {
+  names: string[]
+  /** One for each person, in their order. Those without a picked name are left out. */
+  members: Draft[]
+  readOn: Day
+  image?: string
+  table: TableText
+  /** How far the user moved the dates, for names picked later. */
+  moved: number
+  message: string
+}
+
 const app = document.querySelector<HTMLElement>('#app')!
 const sheet = document.querySelector<HTMLDialogElement>('#sheet')!
 const question = document.querySelector<HTMLDialogElement>('#question')!
@@ -57,6 +71,8 @@ let language = state.language ?? pickLanguage(navigator.languages)
 /** Everything the app says. */
 let t = texts[language]
 let draft: Draft | null = null
+/** While it is open, `draft` is the member being checked, if any. */
+let rota: Rota | null = null
 /** Names come before schedules, so a new visitor starts here. */
 let setup: Setup | null = isBlank() ? openSetup() : null
 /** Days opened in the week view to show each person. */
@@ -460,6 +476,7 @@ function openSources(who: Who, problem = ''): void {
   const source = (act: Source, title: string, text: string, off = false) =>
     `<button class="source" ${off ? 'disabled ' : ''}data-act="${act}" data-who="${who}">${sourceIcons[act]}<span><strong>${title}</strong><small>${text}</small></span></button>`
   draft = null
+  rota = null
   sheet.innerHTML = `<div class="sheet">
     <div class="bar"><h2 id="sheet-title">${t.addTo(ownerOf(who))}</h2><button class="quiet" data-act="close">${t.cancel}</button></div>
     ${problem ? `<p class="notice" role="alert">${esc(problem)}</p>` : ''}
@@ -506,6 +523,7 @@ async function readCalendar(who: Who, file: Blob): Promise<void> {
 
 function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, day: Day): Draft {
   const { weeks, shots, adding } = structuredClone(source)
+  rota = null
   draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, reading: null, message: '', failed: null, clash: false, start: '' }
   draft.start = contents(draft)
   renderSheet()
@@ -518,6 +536,11 @@ function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, 
 const contents = (d: Draft): string => JSON.stringify([d.weeks, d.shots.map((s) => [s.picked, !!s.table])])
 
 async function closeSheet(): Promise<void> {
+  if (rota) {
+    if (draft) return backToRota()
+    if (await askToDiscard(t.keepsPeople)) sheet.close()
+    return
+  }
   const d = draft
   if (d && d.reading === null && contents(d) !== d.start) {
     const kept = state.people[d.who]!.weeks.length ? t.keepsSchedule(ownerOf(d.who)) : t.notSavedYet
@@ -587,12 +610,18 @@ function keptShifts(d: Draft, weeks = d.weeks): Shift[] {
   return state.people[d.who]!.weeks.flatMap((w) => w.shifts).filter((s) => isKnown(weeks, s.day))
 }
 
-function summary(d: Draft): string {
+/** What a draft adds to the shifts already there. */
+function compare(d: Draft) {
   const kept = keptShifts(d)
   const added = d.weeks.flatMap((w) => w.shifts)
   const fresh = added.filter((s) => !kept.some((k) => sameShift(k, s)))
-  if (!added.length) return t.nothingToAdd
   const clash = fresh.some((s) => kept.some((k) => k.day === s.day && k.start < s.end && s.start < k.end))
+  return { kept, added, fresh, clash }
+}
+
+function summary(d: Draft): string {
+  const { added, fresh, clash } = compare(d)
+  if (!added.length) return t.nothingToAdd
   return t.summary(counted(added), fresh.length, clash)
 }
 
@@ -611,6 +640,156 @@ function applyPicked(d: Draft, shot: Shot, day: Day): void {
   if (weeks) useWeeks(d, shot, weeks, day)
 }
 
+/** Saved weeks with days that a draft covers too. */
+const replacedBy = (d: Draft): Week[] =>
+  d.adding ? state.people[d.who]!.weeks.filter((w) => daysOf(w).some((day) => d.weeks.some((added) => covers(added, day)))) : []
+
+// ---- Several people from one rota ----
+
+const isIn = (d: Draft) => d.shots[0]!.picked.length > 0
+
+/** Whether saving would change anything for someone. */
+function hasNews(d: Draft): boolean {
+  const { weeks } = state.people[d.who]!
+  if (d.replace && replacedBy(d).length) return true
+  return compare(d).fresh.length > 0 || d.weeks.flatMap(daysOf).some((day) =>
+    !isKnown(weeks, day) || hiddenSpans(weeks, day).length > 0 || (isUnclear(d.weeks, day) && !isUnclear(weeks, day)))
+}
+
+const nextShot = (who: Who) => Math.max(0, ...state.people[who]!.shots.map((s) => s.id)) + 1
+
+function memberOf(r: Rota, who: Who, picked: string[]): Draft {
+  const id = nextShot(who)
+  const week: Week = { ...blankWeek(sundayOf(r.readOn)), shot: id }
+  const d: Draft = {
+    who, name: state.people[who]!.name, weeks: [week], week, adding: true, replace: false, reading: null, message: '', failed: null, clash: false, start: '',
+    shots: [{ id, readOn: r.readOn, image: r.image, table: r.table, picked: [] }],
+  }
+  pickNames(r, d, picked)
+  return d
+}
+
+function pickNames(r: Rota, d: Draft, picked: string[]): void {
+  const shot = d.shots[0]!
+  shot.picked = picked
+  if (!picked.length) return
+  applyPicked(d, shot, r.readOn)
+  if (r.moved) moveWeek(d, r.moved)
+}
+
+/** Opens the list when at least two people are in the table. For one, their own schedule is enough. */
+function openRota(shot: Shot, names: string[]): boolean {
+  const own = matchNames(state.people.map((p) => p.name), names)
+  if (own.filter((n) => n.length).length < 2) return false
+  const r: Rota = { names, members: [], readOn: shot.readOn, image: shot.image, table: shot.table!, moved: 0, message: '' }
+  r.members = own.map((picked, who) => memberOf(r, who, picked))
+  rota = r
+  draft = null
+  return true
+}
+
+function renderRota(r: Rota): void {
+  const open = sheet.querySelector<HTMLElement>('.member [aria-expanded="true"]')?.dataset.who
+  const days = r.members.filter(isIn).flatMap((d) => d.weeks.flatMap(daysOf))
+  const count = r.members.filter((d) => isIn(d) && hasNews(d)).length
+  const range = days.length ? t.range(shortDate(Math.min(...days)), shortDate(Math.max(...days))) : ''
+  const shown = sheet.querySelector<HTMLDetailsElement>('.shot')?.open
+  sheet.innerHTML = `<div class="sheet">
+    <div class="bar"><h2 id="sheet-title">${t.whoInRota}</h2><button class="quiet" data-act="close">${t.cancel}</button></div>
+    ${r.message ? `<p class="notice" role="alert">${esc(r.message)}</p>` : ''}
+    ${range ? `<small>${range}</small>` : ''}
+    ${r.image ? `<details class="shot"${shown ? ' open' : ''}><summary>${t.showScreenshot}</summary><div><img src="${esc(r.image)}" alt="${t.uploaded}"></div></details>` : ''}
+    <ul class="members">${r.members.map((d) => memberCard(r, d, open === String(d.who))).join('')}</ul>
+    ${count ? `<button class="primary save" data-act="saverota">${t.saveSchedules(count)}</button>` : `<p class="hint" role="status">${t.nothingToAdd}</p>`}
+  </div>`
+}
+
+function memberCard(r: Rota, d: Draft, open: boolean): string {
+  const { who } = d
+  const { picked } = d.shots[0]!
+  const others = r.members.filter((m) => m !== d).flatMap((m) => m.shots[0]!.picked)
+  const choice = (name: string, label: string, on: boolean, off = false) =>
+    `<button data-act="spelling" data-who="${who}" data-name="${esc(name)}" aria-pressed="${on}"${off ? ' disabled' : ''}>${label}</button>`
+  const names = similarFirst(d.name, r.names).map((name) => {
+    const taken = others.includes(name)
+    return choice(name, `<bdi>${esc(name)}</bdi>${taken ? ` <small>${t.taken}</small>` : ''}`, picked.includes(name), taken)
+  })
+  return `<li class="member" data-member="${who}">
+    <div class="line"><strong><i class="swatch p${who}"></i>${nameTag(who)}</strong>
+      <button class="pick" data-act="names" data-who="${who}" aria-expanded="${open}" aria-controls="names-${who}" aria-label="${t.nameInTable(esc(nameOf(who)))}: ${picked.map(esc).join(', ') || t.notInTable}">
+        <span class="names-picked">${picked.map((n) => `<bdi>${esc(n)}</bdi>`).join(', ') || t.notInTable}</span>${outline('M6 9l6 6l6-6')}</button></div>
+    <div class="spellings" id="names-${who}"><div><div class="names">${choice('', t.notInTable, !picked.length)}${names.join('')}<p class="hint">${t.spellings}</p></div></div></div>
+    <div class="result">${memberResult(d)}</div></li>`
+}
+
+function memberResult(d: Draft): string {
+  if (!isIn(d)) return `<p class="hint">${t.willAddNothing}</p>`
+  const { kept, added, fresh, clash } = compare(d)
+  const replaced = replacedBy(d)
+  const news = hasNews(d)
+  // A shift that is no longer in the rota goes only by replacing.
+  const dropped = kept.some((k) => !added.some((s) => sameShift(k, s)))
+  const count = !news ? t.nothingNew : kept.length ? t.withNew(counted(added), fresh.length) : counted(added)
+  const unread = d.weeks.flatMap((w) => w.unclear)
+  const weekdays = unread.map(longDay)
+  const repeats = new Set(weekdays).size < weekdays.length
+  return `<div class="line"><small>${count}</small><button class="quiet" data-act="check" data-who="${d.who}" aria-label="${t.checkOf(ownerOf(d.who))}">${t.check}</button></div>
+    ${unread.length ? `<p class="notice">${alertIcon}${t.hoursMissingOn(repeats ? unread.map((day) => `${longDay(day)} ${shortDate(day)}`) : weekdays)}</p>` : ''}
+    ${replaced.length && (d.replace || news || dropped) ? modeChoice(d) : ''}
+    ${d.replace && replaced.length ? `<p class="notice">${t.replacesOf(nameTag(d.who), replaced.map((w) => weekLabel(w.weekStart, w.days)))}</p>` : clash ? `<p class="hint">${t.overlaps}</p>` : ''}`
+}
+
+/** Draws the list again after one person changed, and keeps the focus. */
+function drawMember(who: Who): void {
+  redrawCard(() => sheet.querySelector(`[data-member="${who}"]`), () => keepFocus(sheet, renderSheet))
+}
+
+function backToRota(): void {
+  const who = draft!.who
+  draft = null
+  renderSheet()
+  sheet.querySelector('.sheet')?.classList.add('back')
+  const check = sheet.querySelector<HTMLElement>(`[data-act="check"][data-who="${who}"]`)
+  check?.scrollIntoView({ block: 'center' })
+  check?.focus({ preventScroll: true })
+}
+
+function actOnRota(r: Rota, button: HTMLElement): void {
+  const d = r.members.find((m) => m.who === Number(button.dataset.who))
+  switch (button.dataset.act) {
+    case 'names': {
+      const open = button.getAttribute('aria-expanded') !== 'true'
+      for (const other of sheet.querySelectorAll('.member .pick')) other.setAttribute('aria-expanded', String(open && other === button))
+      return
+    }
+    case 'spelling': {
+      const name = button.dataset.name!
+      const { picked } = d!.shots[0]!
+      pickNames(r, d!, !name ? [] : picked.includes(name) ? picked.filter((n) => n !== name) : [...picked, name])
+      return drawMember(d!.who)
+    }
+    case 'mode': {
+      const replace = button.dataset.mode === 'replace'
+      if (replace === d!.replace) return
+      d!.replace = replace
+      drawMember(d!.who)
+      sheet.querySelector(`[data-member="${d!.who}"] .seg`)?.classList.add('moved')
+      return
+    }
+    case 'check':
+      draft = d!
+      renderSheet()
+      sheet.scrollTop = 0
+      sheet.querySelector('.sheet')?.classList.add('next')
+      return sheet.querySelector<HTMLElement>('.back')?.focus({ preventScroll: true })
+    case 'saverota': {
+      const saving = r.members.filter((m) => isIn(m) && hasNews(m))
+      saving.forEach(saveDraft)
+      return finishSaving(saving[0]!)
+    }
+  }
+}
+
 /** Reads a picture without a ruled table: a calendar, a list of shifts, or a list of events. */
 async function usePage(d: Draft, shot: Shot, page: PageRead): Promise<boolean> {
   let view = readCalendarView(page.words, page.pixels, shot.readOn)
@@ -627,12 +806,13 @@ async function usePage(d: Draft, shot: Shot, page: PageRead): Promise<boolean> {
 
 async function readInto(who: Who, file: Blob): Promise<void> {
   const d = openBlank(who)
-  const shot: Shot = { id: Math.max(0, ...state.people[who]!.shots.map((s) => s.id)) + 1, readOn: today(), picked: [] }
+  const shot: Shot = { id: nextShot(who), readOn: today(), picked: [] }
   d.shots = [shot]
   d.week.shot = shot.id
   d.start = contents(d)
   d.reading = 0
   renderSheet()
+  let names: string[] = []
   try {
     shot.image = await toStoredImage(file)
     const result = await readSchedule(file, (fraction) => {
@@ -641,7 +821,7 @@ async function readInto(who: Who, file: Blob): Promise<void> {
       if (bar) bar.value = fraction
     })
     if (result.kind === 'table') {
-      const names = tableNames(result.table, shot.readOn)
+      names = tableNames(result.table, shot.readOn)
       if (names.length) {
         shot.table = result.table
         shot.picked = names.filter((n) => d.name && sameName(n, d.name))
@@ -661,6 +841,7 @@ async function readInto(who: Who, file: Blob): Promise<void> {
   }
   d.reading = null
   if (draft !== d) return
+  if (names.length) openRota(shot, names)
   renderSheet()
   sheet.querySelector('.sheet')?.classList.add('fade')
 }
@@ -680,9 +861,11 @@ function failedSheet(d: Draft, retry: boolean, image: string): string {
 
 function renderSheet(): void {
   const d = draft
+  if (rota && !d) return renderRota(rota)
   if (!d) return
   const shot = shotOf(d)
-  const names = d.week.alsoFrom ? [] : namesOf(shot)
+  // In a rota, the names and what to do with saved shifts are chosen in the list.
+  const names = rota || d.week.alsoFrom ? [] : namesOf(shot)
   const images = shotsOf(d.week).flatMap((id) => d.shots.find((s) => s.id === id)?.image ?? [])
   const image = images
     .map((src, i) => `<details class="shot"><summary>${t.showScreenshot}${images.length > 1 ? ` ${i + 1}` : ''}</summary><div><img src="${esc(src)}" alt="${t.uploaded}"></div></details>`)
@@ -690,7 +873,7 @@ function renderSheet(): void {
   if (d.failed) return void (sheet.innerHTML = failedSheet(d, d.failed.retry, image))
   const needsName = d.adding && names.length > 0 && !shot!.picked.length
   const labels = d.weeks.map((w) => weekLabel(w.weekStart, w.days))
-  const replaced = d.adding ? state.people[d.who]!.weeks.filter((w) => daysOf(w).some((day) => d.weeks.some((added) => covers(added, day)))) : []
+  const replaced = rota ? [] : replacedBy(d)
   let body: string
   if (d.reading !== null) {
     body = `<div class="reading" role="status"><p>${t.reading}</p>
@@ -714,6 +897,14 @@ function renderSheet(): void {
         ${d.adding ? '' : `<button class="quiet danger" data-act="deleteschedule" data-who="${d.who}">${t.deleteSchedule}</button>`}
       </div>`}`
   }
+  if (rota) {
+    sheet.innerHTML = `<div class="sheet">
+      <button class="quiet back" data-act="back"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${chevrons.back}"/></svg>${t.backToRota}</button>
+      <div class="bar"><h2 id="sheet-title">${scheduleOf(d.who)}</h2></div>
+      ${body}
+      <button class="primary save" data-act="back">${t.done}</button></div>`
+    return
+  }
   sheet.innerHTML = `<div class="sheet">
     <div class="bar"><h2 id="sheet-title">${needsName && d.reading === null ? (d.name ? t.whichOne(`<bdi>${esc(d.name)}</bdi>`) : t.whoFor) : scheduleOf(d.who)}</h2>
       <button class="quiet" data-act="close">${t.cancel}</button></div>
@@ -732,10 +923,14 @@ function hiddenNote(d: Draft): string {
     <button class="quiet" data-act="reveal">${t.freeOutside}</button></div>`
 }
 
+function modeChoice(d: Draft): string {
+  const choice = (mode: string, on: boolean, label: string) => `<button data-act="mode" data-mode="${mode}" data-who="${d.who}" aria-pressed="${on}">${label}</button>`
+  return `<div class="seg${d.replace ? ' second' : ''}" role="group" aria-label="${t.modeLabel}">
+      ${choice('add', !d.replace, t.add)}${choice('replace', d.replace, t.replace)}</div>`
+}
+
 function modePicker(d: Draft, replaced: Week[]): string {
-  const choice = (mode: string, on: boolean, label: string) => `<button data-act="mode" data-mode="${mode}" aria-pressed="${on}">${label}</button>`
-  return `<div class="mode"><div class="seg${d.replace ? ' second' : ''}" role="group" aria-label="${t.modeLabel}">
-      ${choice('add', !d.replace, t.add)}${choice('replace', d.replace, t.replace)}</div>
+  return `<div class="mode">${modeChoice(d)}
     ${d.replace
       ? `<p class="notice" role="status">${t.savingReplaces(replaced.map((w) => weekLabel(w.weekStart, w.days)))}</p>`
       : `<p class="hint" role="status" data-summary>${summary(d)}</p>`}</div>`
@@ -812,11 +1007,13 @@ function refresh(): void {
 }
 
 /** Draws the main screen again without moving the focus. */
-function redrawInPlace(): void {
-  const focused = app.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
+const redrawInPlace = () => keepFocus(app, () => redrawAnswer(answerBox, () => null, render))
+
+function keepFocus(root: HTMLElement, redraw: () => void): void {
+  const focused = root.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
   const key = focused && JSON.stringify(focused.dataset)
-  redrawAnswer(answerBox, () => null, render)
-  if (focused) [...app.querySelectorAll<HTMLElement>(focused.tagName)].find((e) => JSON.stringify(e.dataset) === key)?.focus({ preventScroll: true })
+  redraw()
+  if (focused) [...root.querySelectorAll<HTMLElement>(focused.tagName)].find((e) => JSON.stringify(e.dataset) === key)?.focus({ preventScroll: true })
 }
 
 /**
@@ -841,7 +1038,8 @@ function sync(): boolean {
   answer?.(false)
   answer = null
 
-  if (draft) syncDraft(draft, before, places)
+  if (rota) syncRota(rota, before, places)
+  else if (draft) syncDraft(draft, before, places)
   else if (sheet.open && places.some((to, who) => to !== who)) sheet.close()
 
   if (!setup) setup = isBlank() ? { ...openSetup(), message: notice } : null
@@ -849,6 +1047,32 @@ function sync(): boolean {
   else setup = { rows: mergeRows(setup.rows, before, state.people), message: '' }
   redrawInPlace()
   return true
+}
+
+/** Both tabs may have given a screenshot the same number. */
+function renumber(d: Draft): void {
+  for (const shot of d.shots.filter((s) => state.people[d.who]!.shots.some((p) => p.id === s.id))) {
+    const id = nextShot(d.who)
+    for (const week of d.weeks) if (week.shot === shot.id) week.shot = id
+    shot.id = id
+  }
+}
+
+function syncRota(r: Rota, before: Person[], places: (Who | undefined)[]): void {
+  const gone = r.members.filter((d) => places[d.who] === undefined)
+  r.message = gone.filter(isIn).map((d) => t.removedElsewhere(before[d.who]!.name)).join(' ')
+  r.members = r.members.filter((d) => !gone.includes(d))
+  if (draft && gone.includes(draft)) draft = null
+  if (!r.members.length) return sheet.close()
+  for (const d of r.members) {
+    d.who = places[d.who]!
+    d.name = state.people[d.who]!.name
+    renumber(d)
+  }
+  const taken = r.members.flatMap((d) => d.shots[0]!.picked)
+  const own = matchNames(state.people.map((p) => p.name), r.names.filter((name) => !taken.includes(name)))
+  r.members = state.people.map((_, who) => r.members.find((d) => d.who === who) ?? memberOf(r, who, own[who]!))
+  renderSheet()
 }
 
 function syncDraft(d: Draft, before: Person[], places: (Who | undefined)[]): void {
@@ -864,12 +1088,7 @@ function syncDraft(d: Draft, before: Person[], places: (Who | undefined)[]): voi
   d.who = who
   if (d.name === old.name) d.name = person.name
   if (d.adding) {
-    // Both tabs may have given a screenshot the same number.
-    for (const shot of d.shots.filter((s) => person.shots.some((p) => p.id === s.id))) {
-      const id = Math.max(...person.shots.map((s) => s.id)) + 1
-      for (const week of d.weeks) if (week.shot === shot.id) week.shot = id
-      shot.id = id
-    }
+    renumber(d)
     if (unchanged) d.start = contents(d)
   } else if (JSON.stringify(old.weeks) !== JSON.stringify(person.weeks)) {
     if (!unchanged) d.clash = true
@@ -963,11 +1182,14 @@ function act(button: HTMLElement): void {
       return scrollTo({ top: 0 })
     case 'close':
       return void closeSheet()
+    case 'back':
+      return backToRota()
     case 'deleteschedule':
       return void deleteSchedule(who)
     case 'deleteall':
       return void deleteEverything()
   }
+  if (rota && !d) return actOnRota(rota, button)
   if (!d) return
   switch (button.dataset.act) {
     case 'retry':
@@ -1030,20 +1252,27 @@ function act(button: HTMLElement): void {
       d.week = d.weeks[Math.min(index, d.weeks.length - 1)]!
       break
     }
-    case 'save': {
-      const person = state.people[d.who]!
-      const added = d.weeks.map((w) => ({ ...w, shifts: sortShifts(w.shifts) }))
-      const weeks = !d.adding ? added : d.replace ? mergeWeeks(person.weeks, added) : combineWeeks(person.weeks, added)
-      const shots = d.adding ? [...person.shots, ...d.shots] : d.shots
-      state.people[d.who] = { name: d.name.trim(), weeks, shots: shots.filter((s) => weeks.some((w) => shotsOf(w).includes(s.id))) }
-      viewing = middleOf(d.week)
-      persist()
-      sheet.close()
-      scrollTo({ top: 0 })
-      return
-    }
+    case 'save':
+      saveDraft(d)
+      return finishSaving(d)
   }
   renderSheet()
+}
+
+function saveDraft(d: Draft): void {
+  const person = state.people[d.who]!
+  const added = d.weeks.map((w) => ({ ...w, shifts: sortShifts(w.shifts) }))
+  const weeks = !d.adding ? added : d.replace ? mergeWeeks(person.weeks, added) : combineWeeks(person.weeks, added)
+  const shots = d.adding ? [...person.shots, ...d.shots] : d.shots
+  state.people[d.who] = { name: d.name.trim(), weeks, shots: shots.filter((s) => weeks.some((w) => shotsOf(w).includes(s.id))) }
+}
+
+/** Shows the week that was saved. */
+function finishSaving(d: Draft): void {
+  viewing = middleOf(d.week)
+  persist()
+  sheet.close()
+  scrollTo({ top: 0 })
 }
 
 const saveState = () => (save(state) ? '' : t.storageFull)
@@ -1084,7 +1313,10 @@ sheet.addEventListener('change', (event) => {
   if (!draft) return
   if (input.dataset.field === 'week') {
     const day = isoToDay(input.value)
-    if (day !== null) moveWeek(draft, day - draft.week.weekStart)
+    const by = day === null ? 0 : day - draft.week.weekStart
+    // The dates of a rota are the same for everyone in it.
+    if (rota) rota.moved += by
+    if (by) for (const d of rota?.members ?? [draft]) moveWeek(d, by)
     renderSheet()
     sheet.querySelector<HTMLElement>('[data-field="week"] + button')?.focus({ preventScroll: true })
   } else if (input.dataset.edge) {
@@ -1119,6 +1351,7 @@ sheet.addEventListener('cancel', (event) => {
 
 sheet.addEventListener('close', () => {
   draft = null
+  rota = null
   // Once it has slid away, unless it was opened again.
   setTimeout(() => sheet.open || (sheet.innerHTML = ''), 400)
   refresh()

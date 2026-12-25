@@ -143,10 +143,10 @@ describe('saving', () => {
   }
   const state = (): State => ({
     ...emptyState(),
-    people: [0, 7].map((from) => ({
+    people: [0, 7].map((from, i) => ({
       name: 'Tamar',
       weeks: [{ weekStart: sunday + from, days: 7, shifts: [], unclear: [], shot: 1 }],
-      shots: [{ id: 1, readOn: near, image: 'x'.repeat(1000), picked: [] }],
+      shots: [{ id: 1, readOn: near, image: 'xy'[i]!.repeat(1000), picked: [] }],
     })),
   })
   it('gives up the oldest screenshot when storage is full', () => {
@@ -162,6 +162,20 @@ describe('saving', () => {
     s.people[1]!.weeks[0] = { ...s.people[1]!.weeks[0]!, shot: 2, alsoFrom: [1] }
     save(s)
     expect(s.people.map((p) => p.shots[0]!.image?.length)).toEqual([undefined, 1000])
+  })
+  it('stores a screenshot several people share once, and gives it up everywhere', () => {
+    const shared = state()
+    for (const person of shared.people) person.shots[0]!.image = 'z'.repeat(1000)
+    stub(1900)
+    save(shared)
+    expect(load().people.map((p) => p.shots[0]!.image?.length)).toEqual([1000, 1000])
+    // Without the first person, it is still there for the second.
+    shared.people[0] = emptyPerson('Tamar')
+    save(shared)
+    expect(load().people[1]!.shots[0]!.image?.length).toBe(1000)
+    stub(900)
+    save(shared)
+    expect(load().people[1]!.shots[0]).toEqual({ id: 1, readOn: near, picked: [] })
   })
   it('keeps groups', () => {
     stub(9999)

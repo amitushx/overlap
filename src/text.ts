@@ -11,6 +11,7 @@ const enList = list('en-GB')
 const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`
 const possessive = (owner: Owner) => (owner === null ? 'your' : `${owner}’s`)
 const capital = (text: string) => text.replace(/^your/, 'Your')
+const enOverlaps = 'Some overlap hours you already have. If the schedule changed, replace instead.'
 const goal = (pair: boolean) => (pair ? 'your times together' : 'times for everyone')
 
 const en = {
@@ -163,7 +164,7 @@ const en = {
 
   nothingToAdd: 'Nothing to add yet.',
   summary: (added: string, fresh: number, clash: boolean) =>
-    `${added} here, ${fresh || 'none'} new. ${clash ? 'Some overlap hours you already have. If the schedule changed, replace instead.' : 'What you already have stays.'}`,
+    `${added} here, ${fresh || 'none'} new. ${clash ? enOverlaps : 'What you already have stays.'}`,
   showScreenshot: 'Show screenshot',
   uploaded: 'Uploaded schedule',
   weekStarting: 'Week starting',
@@ -184,6 +185,22 @@ const en = {
   spellings: 'If the name shows up with more than one spelling, tap each of them.',
   tapName: (owner: Owner | undefined) =>
     `Tap ${owner === undefined ? 'the right' : possessive(owner)} name. If it shows up with more than one spelling, tap each of them.`,
+
+  whoInRota: 'Who’s in this rota?',
+  nameInTable: (name: string) => `Name in the table for ${name}`,
+  notInTable: 'Not in the table',
+  willAddNothing: 'Nothing will be added',
+  taken: 'Taken',
+  check: 'Check',
+  checkOf: (owner: Owner) => `Check ${possessive(owner)} schedule`,
+  backToRota: 'Everyone',
+  done: 'Done',
+  nothingNew: 'Nothing new',
+  withNew: (added: string, fresh: number) => `${added}, ${fresh || 'none'} new`,
+  overlaps: enOverlaps,
+  hoursMissingOn: (days: string[]) => `Hours missing on ${enList(days)}`,
+  replacesOf: (name: string, weeks: string[]) => `Saving replaces what ${name} already has for ${enList(weeks)}.`,
+  saveSchedules: (count: number) => `Save ${plural(count, 'schedule')}`,
 
   nextDay: 'Ends the next day',
   veryLong: (length: string) => `That’s ${length}, until the next day. Check the hours.`,
@@ -212,6 +229,7 @@ const heList = list('he')
 /** "One" follows the noun in Hebrew, and pairs of some words have their own form. */
 const count = (n: number, one: string, many: string, two = `2 ${many}`) => (n === 1 ? one : n === 2 ? two : `${n} ${many}`)
 const of = (owner: Owner) => (owner === null ? 'שלך' : `של ${owner}`)
+const heOverlaps = 'חלק מהשעות חופפות לשעות שכבר יש. אם הסידור השתנה, עדיף להחליף.'
 const ofAll = (owners: Owner[]) => (owners.length === 1 ? of(owners[0]!) : `של ${heList(owners.map((owner, i) => owner ?? he.unnamed(i)))}`)
 const quoted = (names: string[]) => heList(names.map((name) => `”${name}“`))
 
@@ -365,7 +383,7 @@ const he: Text = {
 
   nothingToAdd: 'עוד אין מה להוסיף.',
   summary: (added, fresh, clash) =>
-    `יש כאן ${added}, ${fresh ? `מתוכן חדשות: ${fresh}` : 'בלי שום דבר חדש'}. ${clash ? 'חלק מהשעות חופפות לשעות שכבר יש. אם הסידור השתנה, עדיף להחליף.' : 'מה שכבר יש יישאר.'}`,
+    `יש כאן ${added}, ${fresh ? `מתוכן חדשות: ${fresh}` : 'בלי שום דבר חדש'}. ${clash ? heOverlaps : 'מה שכבר יש יישאר.'}`,
   showScreenshot: 'הצגת צילום המסך',
   uploaded: 'צילום הסידור',
   weekStarting: 'תחילת השבוע',
@@ -385,6 +403,22 @@ const he: Text = {
   namesInTable: 'השמות בטבלה',
   spellings: 'אם השם מופיע בכמה צורות כתיבה, צריך ללחוץ על כולן.',
   tapName: (owner) => `צריך ללחוץ על השם ${owner === undefined ? 'הנכון' : of(owner)}. אם הוא מופיע בכמה צורות כתיבה, לוחצים על כולן.`,
+
+  whoInRota: 'מי בסידור הזה?',
+  nameInTable: (name) => `השם בטבלה: ${name}`,
+  notInTable: 'לא בטבלה',
+  willAddNothing: 'שום דבר לא יתווסף',
+  taken: 'תפוס',
+  check: 'בדיקה',
+  checkOf: (owner) => `בדיקת הסידור ${of(owner)}`,
+  backToRota: 'כולם',
+  done: 'סיום',
+  nothingNew: 'אין שום דבר חדש',
+  withNew: (added, fresh) => (fresh ? `${added}, מתוכן חדשות: ${fresh}` : `${added}, בלי שום דבר חדש`),
+  overlaps: heOverlaps,
+  hoursMissingOn: (days) => `חסרות שעות ב${heList(days)}`,
+  replacesOf: (_, weeks) => `השמירה תחליף את מה שכבר יש: ${heList(weeks)}.`,
+  saveSchedules: (n) => (n === 1 ? 'שמירת סידור אחד' : `שמירת ${n} סידורים`),
 
   nextDay: 'עד למחרת',
   veryLong: (length) => `יוצא ${length}, עד למחרת. כדאי לבדוק את השעות.`,

@@ -95,7 +95,7 @@ input, .pick { min-height: 44px; border: 1px solid var(--line); border-radius: 1
 .ghost { position: absolute; inset-inline: 0; pointer-events: none; }
 .changing { overflow: clip; }
 @keyframes fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .turn, .added, .raised, .seg::before, .sheet.next, .sheet.fade, .month { animation: none !important; } .each, .popup, .pick .icon { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .turn, .added, .raised, .seg::before, .sheet.next, .sheet.back, .sheet.fade, .month { animation: none !important; } .each, .spellings, .popup, .pick .icon { transition: none; } }
 .weeks { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
 .weeks strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .weeks button { padding: 0; display: grid; place-items: center; }
@@ -259,6 +259,27 @@ progress { width: 100%; height: 10px; accent-color: var(--action); }
 .seg.second.moved::before { --from: -100%; }
 @keyframes thumb { from { transform: translateX(calc(var(--from) * var(--way))); } }
 .seg button { position: relative; background: none; }
+.members { display: grid; gap: 0.75rem; }
+.member { background: var(--card); border-radius: 14px; padding: 0.8rem 1rem; }
+.member .line { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 44px; }
+.member .line > * { min-width: 0; }
+.member strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member .pick { max-width: 60%; background: var(--page); }
+.pick .names-picked { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member .line .quiet { flex: none; margin-inline-end: -0.5rem; }
+.member .notice { font-size: 0.875rem; }
+.member .result { display: grid; gap: 0.5rem; }
+/* Like an opened day: closed at zero height, so opening is one smooth move. */
+.spellings { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.5s var(--spring), visibility 0.5s; }
+.member:has([aria-expanded='true']) .spellings { grid-template-rows: 1fr; visibility: visible; }
+/* The few pixels at the sides leave room for the focus ring. */
+.spellings > div { overflow: hidden; min-height: 0; margin-inline: -5px; padding-inline: 5px; }
+.spellings .names { padding-block: 0.6rem 0.4rem; }
+.names button:disabled { background: none; color: var(--soft); cursor: default; }
+.names button small { font-weight: 400; }
+.back { display: flex; align-items: center; gap: 0.2rem; justify-self: start; margin-inline-start: -0.5rem; }
+.back .icon { scale: var(--way) 1; }
+.sheet.back { --from: -28px; animation: turn 0.5s var(--spring); }
 .kept { display: flex; justify-content: space-between; align-items: center; min-height: 36px; font-variant-numeric: tabular-nums; }
 .tag.new { width: fit-content; margin-top: 0.4rem; background: var(--action); color: var(--on-both); }
 .shot summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--action); font-weight: 500; }

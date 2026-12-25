@@ -68,12 +68,42 @@ export function upgrade(person: Person | OldPerson): Person {
   return { name, weeks: [{ ...week, shot: 1 }], shots: [{ id: 1, readOn: weekStart, image, table, picked }] }
 }
 
+/** A picture several people were added from is stored once. The others say whose it is: a person and a screenshot. */
+type StoredShot = Shot & { imageOf?: [who: number, shot: number] }
+
+function shareImages(people: Person[]): Person[] {
+  const first = new Map<string, [number, number]>()
+  return people.map((person, who) => ({
+    ...person,
+    shots: person.shots.map((shot): StoredShot => {
+      if (!shot.image) return shot
+      const { image, ...rest } = shot
+      const imageOf = first.get(image)
+      if (imageOf) return { ...rest, imageOf }
+      first.set(image, [who, shot.id])
+      return shot
+    }),
+  }))
+}
+
+function findImages(people: Person[]): Person[] {
+  return people.map((person) => ({
+    ...person,
+    shots: person.shots.map((shot: StoredShot) => {
+      if (!shot.imageOf) return shot
+      const { imageOf: [who, id], ...rest } = shot
+      const image = people[who]?.shots.find((s) => s.id === id)?.image
+      return image ? { ...rest, image } : rest
+    }),
+  }))
+}
+
 export function load(): State {
   try {
     seen = localStorage.getItem(KEY)
     const saved = JSON.parse(seen ?? 'null')
     if (!Array.isArray(saved?.people) || saved.people.length < 2) return emptyState()
-    return { ...emptyState(), ...saved, people: saved.people.map(upgrade) }
+    return { ...emptyState(), ...saved, people: findImages(saved.people.map(upgrade)) }
   } catch {
     return emptyState()
   }
@@ -99,13 +129,17 @@ export function clear(): boolean {
   }
 }
 
-/** The screenshot whose weeks are furthest in the past. */
-function oldestImage(people: Person[]): Shot | undefined {
+/** The picture whose weeks are furthest in the past, wherever it is used. */
+function oldestImage(people: Person[]): string | undefined {
   const lastDay = (person: Person, shot: Shot) =>
     Math.max(...person.weeks.filter((w) => shotsOf(w).includes(shot.id)).map((w) => w.weekStart))
-  return people
-    .flatMap((person) => person.shots.filter((s) => s.image).map((shot) => ({ shot, day: lastDay(person, shot) })))
-    .sort((a, b) => a.day - b.day)[0]?.shot
+  const last = new Map<string, Day>()
+  for (const person of people) {
+    for (const shot of person.shots) {
+      if (shot.image) last.set(shot.image, Math.max(last.get(shot.image) ?? -Infinity, lastDay(person, shot)))
+    }
+  }
+  return [...last].sort(([, a], [, b]) => a - b)[0]?.[0]
 }
 
 /**
@@ -116,7 +150,7 @@ export function save(state: State): boolean {
   const people = structuredClone(state.people)
   for (;;) {
     try {
-      const text = JSON.stringify({ ...state, people })
+      const text = JSON.stringify({ ...state, people: shareImages(people) })
       localStorage.setItem(KEY, text)
       seen = text
       state.people = people
@@ -124,7 +158,7 @@ export function save(state: State): boolean {
     } catch {
       const oldest = oldestImage(people)
       if (!oldest) return false
-      delete oldest.image
+      for (const shot of people.flatMap((p) => p.shots)) if (shot.image === oldest) delete shot.image
     }
   }
 }
