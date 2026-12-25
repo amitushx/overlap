@@ -4,6 +4,8 @@ Two people, two work schedules, one question: when are we both free?
 
 Add a screenshot of each schedule and Overlap shows the best times that week to meet. It is a static web app made for phones, with no backend and no account.
 
+**Try it: https://amitushx.github.io/overlap/**
+
 ## What it reads
 
 - **Personal shift lists**, such as a shift app's "my shifts" page: a date followed by the hours worked.
@@ -34,7 +36,7 @@ npm install
 npm run dev
 ```
 
-`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages.
+`npm test` runs the tests. `npm run build` writes a static site to `dist/`, which works from any path, including GitHub Pages. `npm run deploy` tests, builds and publishes to the `gh-pages` branch (it needs the `gh` CLI, signed in).
 
 | File | Role |
 | --- | --- |

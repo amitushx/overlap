@@ -10,7 +10,9 @@
     "test": "vitest run",
     "ocr": "node scripts/copy-ocr.mjs",
     "predev": "npm run ocr",
-    "prebuild": "npm run ocr"
+    "prebuild": "npm run ocr",
+    "predeploy": "npm test && npm run build",
+    "deploy": "scripts/deploy.sh"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^5.3.1",
