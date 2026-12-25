@@ -6,7 +6,7 @@ import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames } from './parse.ts'
 import { readSchedule, toStoredImage, type PageRead } from './reader.ts'
 import { clock, dayToIso, fromDay, isoToDay, makeShift, parseClock, sameShift, sortShifts, sundayOf, today, type Day, type Shift } from './schedule.ts'
-import { emptyPerson, load, MAX_PEOPLE, save, type Shot } from './store.ts'
+import { clear, emptyPerson, emptyState, load, MAX_PEOPLE, save, type Shot } from './store.ts'
 import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
 import { calendarTexts } from './zip.ts'
 
@@ -33,10 +33,13 @@ interface Draft {
   replace: boolean
   reading: number | null
   message: string
+  /** `contents` when it opened, to tell whether closing would lose anything. */
+  start: string
 }
 
 const app = document.querySelector<HTMLElement>('#app')!
 const sheet = document.querySelector<HTMLDialogElement>('#sheet')!
+const question = document.querySelector<HTMLDialogElement>('#question')!
 const fileInput = document.querySelector<HTMLInputElement>('#file')!
 const calendarInput = document.querySelector<HTMLInputElement>('#calendar')!
 
@@ -112,6 +115,40 @@ function afterTurn(root: HTMLElement, side: string): void {
   root.querySelector('.turn')?.classList.add(side)
 }
 
+// ---- Questions ----
+
+interface Question {
+  title: string
+  text: string
+  yes: string
+  no: string
+  /** The answer that loses nothing is the main button, except when deleting is what was asked for. */
+  deletes?: boolean
+}
+
+/**
+ * Takes the answer to the question on screen. It comes from the button, not from the dialog's close event:
+ * that one arrives late, and could answer the next question instead.
+ */
+let answer: ((yes: boolean) => void) | null = null
+
+/** Asks before something is lost. Closing the question any other way means no. `title` and `text` are HTML. */
+function ask({ title, text, yes, no, deletes }: Question): Promise<boolean> {
+  if (question.open) return Promise.resolve(false)
+  const agree = `<button value="yes" class="${deletes ? 'primary danger' : 'quiet danger'}">${yes}</button>`
+  const refuse = `<button value="no" class="${deletes ? 'quiet' : 'primary'}" autofocus>${no}</button>`
+  question.innerHTML = `<form method="dialog"><h2 id="question-title">${title}</h2><p id="question-text">${text}</p>
+    <div class="actions">${deletes ? agree + refuse : refuse + agree}</div></form>`
+  // An earlier question may have been closed without a button.
+  answer?.(false)
+  question.showModal()
+  return new Promise((resolve) => {
+    answer = resolve
+  })
+}
+
+const askToDiscard = (text: string) => ask({ title: 'Discard your changes?', text, yes: 'Discard', no: 'Keep editing' })
+
 // ---- Main screen ----
 
 function pages(): { starts: Day[]; index: number } {
@@ -131,7 +168,8 @@ function render(): void {
     <div class="turn">${ready ? results(page) : intro()}
     <section class="people" aria-label="Schedules">${state.people.map((_, who) => personCard(who, page)).join('')}
       <button class="quiet withicon" data-act="people">${plusIcon}Add or change people</button></section></div>
-    <p class="privacy">Everything is read and kept on this device. Nothing is uploaded.</p>`
+    <p class="privacy">Everything is read and kept on this device. Nothing is uploaded.
+      <button class="quiet danger" data-act="deleteall">Delete everything</button></p>`
 }
 
 const header = '<header><img src="./icon.svg" alt="" width="28" height="28"><span>Overlap</span></header>'
@@ -330,6 +368,11 @@ function savePeople(s: Setup): void {
   leaveSetup('next')
 }
 
+async function cancelPeople(s: Setup): Promise<void> {
+  const changed = JSON.stringify(s.rows) !== JSON.stringify(openSetup().rows)
+  if (!changed || (await askToDiscard('The names and schedules you saved stay as they were.'))) leaveSetup('back')
+}
+
 function leaveSetup(side: 'next' | 'back'): void {
   setup = null
   render()
@@ -355,7 +398,7 @@ function actOnPeople(s: Setup, button: HTMLElement): void {
     case 'savepeople':
       return savePeople(s)
     case 'cancelpeople':
-      return leaveSetup('back')
+      return void cancelPeople(s)
   }
 }
 
@@ -393,6 +436,8 @@ async function readCalendar(who: Who, file: Blob): Promise<void> {
     if (!result) return openSources(who, 'This isn’t a calendar file. Choose an .ics file, or the .zip from Google Calendar.')
     if (!result.weeks.length) return openSources(who, `There’s nothing in this calendar up to ${until}. Is it the right one?`)
     const d = openDraft(who, { weeks: result.weeks, shots: [], adding: true }, today())
+    // Reading the file was work too, even before anything is changed.
+    d.start = ''
     const { unreadable, unknownZones } = result
     d.message = [
       result.weeks.length < weekCount ? `Read up to ${until}. Weeks with nothing in them are left out, since they may not be filled in yet.` : '',
@@ -411,11 +456,66 @@ async function readCalendar(who: Who, file: Blob): Promise<void> {
 
 function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, day: Day): Draft {
   const { weeks, shots, adding } = structuredClone(source)
-  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, reading: null, message: '' }
+  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, reading: null, message: '', start: '' }
+  draft.start = contents(draft)
   renderSheet()
   if (!sheet.open) sheet.showModal()
   sheet.scrollTop = 0
   return draft
+}
+
+/** What closing the sheet would lose. */
+const contents = (d: Draft): string => JSON.stringify([d.weeks, d.shots.map((s) => [s.picked, !!s.table])])
+
+async function closeSheet(): Promise<void> {
+  const d = draft
+  if (d && d.reading === null && contents(d) !== d.start) {
+    const kept = state.people[d.who]!.weeks.length ? `${scheduleOf(d.who)} stays as you last saved it.` : 'Nothing here has been saved yet.'
+    if (!(await askToDiscard(kept))) return
+  }
+  sheet.close()
+}
+
+async function deleteSchedule(who: Who): Promise<void> {
+  const { name, weeks, shots } = state.people[who]!
+  const images = shots.filter((s) => s.image).length
+  const lost = [plural(weeks.length, 'week'), ...(images ? [plural(images, 'screenshot')] : [])]
+  const yes = await ask({
+    title: `Delete ${possessive(who)} schedule?`,
+    text: `This deletes ${listed(lost)} from this device and can’t be undone. ${name ? `${nameTag(who)}’s name` : 'The person'} and everyone else’s schedules stay.`,
+    yes: 'Delete schedule',
+    no: 'Keep it',
+    deletes: true,
+  })
+  if (!yes) return
+  state.people[who] = emptyPerson(name)
+  persist()
+  sheet.close()
+  scrollTo({ top: 0 })
+}
+
+async function deleteEverything(): Promise<void> {
+  const yes = await ask({
+    title: 'Delete everything?',
+    text: 'All names, schedules, screenshots and settings are deleted from this device. This can’t be undone.',
+    yes: 'Delete everything',
+    no: 'Keep it',
+    deletes: true,
+  })
+  if (!yes) return
+  if (!clear()) {
+    notice = 'This browser didn’t let me delete anything. Try clearing this site’s data in the browser’s settings.'
+    render()
+    return scrollTo({ top: 0 })
+  }
+  Object.assign(state, emptyState())
+  openDays.clear()
+  viewing = today()
+  notice = ''
+  setup = openSetup()
+  render()
+  app.querySelector('.turn')?.classList.add('back')
+  scrollTo({ top: 0 })
 }
 
 const weekFor = (weeks: Week[], day: Day): Week => weeks[indexFor(weeks.map((w) => w.weekStart + w.days), day)]!
@@ -480,6 +580,7 @@ async function readInto(who: Who, file: Blob): Promise<void> {
   const shot: Shot = { id: Math.max(0, ...state.people[who]!.shots.map((s) => s.id)) + 1, readOn: today(), picked: [] }
   d.shots = [shot]
   d.week.shot = shot.id
+  d.start = contents(d)
   d.reading = 0
   renderSheet()
   try {
@@ -536,6 +637,7 @@ function renderSheet(): void {
       <div class="actions">
         ${d.adding ? '' : '<button class="quiet" data-act="addweek">Add a week</button>'}
         ${d.weeks.length > 1 ? '<button class="quiet" data-act="dropweek">Remove this week</button>' : ''}
+        ${d.adding ? '' : `<button class="quiet danger" data-act="deleteschedule" data-who="${d.who}">Delete schedule</button>`}
       </div>`}`
   }
   sheet.innerHTML = `<div class="sheet">
@@ -682,7 +784,11 @@ function act(button: HTMLElement): void {
       app.querySelector('.turn')?.classList.add('next')
       return scrollTo({ top: 0 })
     case 'close':
-      return sheet.close()
+      return void closeSheet()
+    case 'deleteschedule':
+      return void deleteSchedule(who)
+    case 'deleteall':
+      return void deleteEverything()
   }
   if (!d) return
   switch (button.dataset.act) {
@@ -802,6 +908,20 @@ sheet.addEventListener('change', (event) => {
     const line = sheet.querySelector('[data-summary]')
     if (line) line.textContent = summary(draft)
   }
+})
+
+question.addEventListener('submit', (event) => {
+  event.preventDefault()
+  question.close()
+  answer?.((event.submitter as HTMLButtonElement | null)?.value === 'yes')
+  answer = null
+})
+
+// Esc, or the back gesture on Android.
+sheet.addEventListener('cancel', (event) => {
+  if (!event.cancelable) return
+  event.preventDefault()
+  void closeSheet()
 })
 
 sheet.addEventListener('close', () => {

@@ -192,6 +192,47 @@ export async function smoke(page, url) {
   await page.click('[data-act="savepeople"]')
   assert.equal(await page.textContent('.best p'), 'Best time together')
 
+  // Closing asks only when something would be lost.
+  const title = () => page.textContent('#question[open] h2')
+  await page.click('.person [data-act="edit"][data-who="0"]')
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+  await page.click('.person [data-act="edit"][data-who="0"]')
+  const before = await page.locator('#sheet .shift').count()
+  await page.click('#sheet [data-act="add"]')
+  await page.click('[data-act="close"]')
+  assert.equal(await title(), 'Discard your changes?')
+  await page.click('#question [value="no"]')
+  assert.equal(await page.locator('#sheet .shift').count(), before + 1, 'kept editing')
+  await page.keyboard.press('Escape')
+  assert.equal(await title(), 'Discard your changes?')
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+  assert.equal((await saved(page, 0))[0].shifts.length, 2, 'discarded')
+
+  // Asking again right after "Keep editing" still takes the second answer.
+  await page.click('.person [data-act="edit"][data-who="0"]')
+  await page.click('#sheet [data-act="add"]')
+  await page.evaluate(() => {
+    const press = (selector) => document.querySelector(selector).click()
+    press('[data-act="close"]')
+    press('#question [value="no"]')
+    press('[data-act="close"]')
+  })
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+
+  // Deleting one schedule keeps the person and everyone else.
+  await page.click('.person [data-act="edit"][data-who="0"]')
+  await page.click('[data-act="deleteschedule"]')
+  await page.click('#question [value="yes"]')
+  assert.equal(await page.textContent('h1'), 'One more to go')
+  assert.deepEqual([(await saved(page, 0)).length, (await saved(page, 1)).length], [0, 2])
+  await page.click('[data-act="deleteall"]')
+  await page.click('#question [value="yes"]')
+  assert.equal(await page.textContent('h1'), 'Who’s meeting?')
+  assert.equal(await page.evaluate(() => localStorage.length), 0)
+
   assert.deepEqual(problems, [])
 }
 

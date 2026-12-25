@@ -2,6 +2,11 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.7.0 - 2026-12-25
+
+- Cancel asks before discarding changes.
+- Delete one person's schedule, or everything stored on the device.
+
 ## 0.6.0 - 2026-12-25
 
 - Add a screenshot of a calendar: a week, a day or a list of events. Hours outside the picture aren't suggested.

@@ -73,6 +73,16 @@ export function load(): State {
   }
 }
 
+/** Deletes everything the app has stored. Returns false when the browser refused. */
+export function clear(): boolean {
+  try {
+    localStorage.removeItem(KEY)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** The screenshot whose weeks are furthest in the past. */
 function oldestImage(people: Person[]): Shot | undefined {
   const lastDay = (person: Person, shot: Shot) =>
