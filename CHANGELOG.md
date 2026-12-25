@@ -2,6 +2,24 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.6.0 - 2026-12-25
+
+- Add a screenshot of a calendar: a week, a day or a list of events. Hours outside the picture aren't suggested.
+
+## 0.5.0 - 2026-12-25
+
+- Add a calendar file (.ics) from Google, Apple or Outlook. Only the hours are kept, not event names.
+
+## 0.4.0 - 2026-12-25
+
+- A new screenshot adds to a schedule, without repeating the same hours. Choose Replace when a schedule has changed.
+
+## 0.3.0 - 2026-12-25
+
+- Up to six people. Name everyone first, then add their schedules.
+- In a group, the week shows how many are free. Tap a day to see who.
+- When a time suits everyone but one, it's listed too.
+
 ## 0.2.1 - 2026-12-25
 
 For developers:

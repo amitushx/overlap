@@ -1,6 +1,6 @@
 # Overlap
 
-A static phone-first web app that finds when two people are both free, from
+A static phone-first web app that finds when two to six people are all free, from
 screenshots of their work schedules. The README covers how it works and
 which file does what.
 
@@ -32,6 +32,18 @@ which file does what.
   an empty dashed row, and over stripes with a note under the best time.
 - Several weeks (0.2.0): keep them all, with arrows. Chosen over picking
   one week, and over one long list of all weeks.
+- Groups (0.3.0): names first, then schedules. The week is shaded by how many
+  are free, with each person a tap away. Chosen over a lane per person, and
+  over lanes for small groups. Two people keep their two lanes.
+- New screenshots (0.4.0): add by default, with Replace for a schedule that
+  changed. An unread day stays unread until the user settles it, even when
+  the added screenshot has hours that day.
+- Calendars (0.5.0): a file before a Google sign-in, which would load from
+  another site and cap users at 100 until Google reviews the app. Event names
+  aren't kept, and a week with no events counts as unknown.
+- Calendar screenshots (0.6.0): hours outside the picture are unknown (`hidden`
+  on a week). Anything on a day that isn't a coloured block leaves the day
+  unread. Month views are refused, since they show no hours.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
 

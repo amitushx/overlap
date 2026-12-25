@@ -1,4 +1,4 @@
-// Opens the site in Chrome and uses it: reads two made-up screenshots and checks the result.
+// Opens the site in Chrome and uses it: names people, reads two made-up screenshots and checks the result.
 // Tests the build in dist/, or a live site: `smoke.mjs https://example.com/overlap/`.
 // CHROME_PATH picks another Chromium-based browser.
 import assert from 'node:assert/strict'
@@ -25,7 +25,11 @@ async function draw(page, { width, height, lines = [], texts }) {
       ctx.fillStyle = '#fff'
       ctx.fillRect(0, 0, width, height)
       ctx.fillStyle = '#000'
-      for (const line of lines) ctx.fillRect(...line)
+      for (const [x, y, w, h, colour = '#000'] of lines) {
+        ctx.fillStyle = colour
+        ctx.fillRect(x, y, w, h)
+      }
+      ctx.fillStyle = '#000'
       for (const { text, x, y, size } of texts) {
         ctx.font = `${size}px 'Rubik Variable'`
         ctx.fillText(text, x, y)
@@ -37,12 +41,12 @@ async function draw(page, { width, height, lines = [], texts }) {
   return Buffer.from(url.split(',')[1], 'base64')
 }
 
-/** A list of three shifts over two weeks. */
-const list = (page) =>
+/** A list of shifts: a date, then its hours. */
+const list = (page, lines) =>
   draw(page, {
     width: 800,
     height: 700,
-    texts: [date(1), '09:00-17:00', date(8), '10:00-18:00', date(10), '16:00-23:00'].map((text, i) => ({
+    texts: lines.map((text, i) => ({
       text, x: 60, y: 80 + i * 95, size: 36,
     })),
   })
@@ -69,9 +73,36 @@ function rota(page) {
   })
 }
 
+/** A calendar week from 09:00 to 17:00, with an event on Sunday and one on Thursday. */
+function calendar(page) {
+  const [left, top, wide, hour] = [110, 170, 180, 60]
+  const names = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+  const [width, height] = [left + wide * 7, top + hour * 9]
+  const title = new Date(sunday).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return draw(page, {
+    width,
+    height,
+    lines: [
+      ...names.map((_, c) => [left + c * wide, 130, 1, height, '#dadce0']),
+      ...Array.from({ length: 9 }, (_, r) => [left - 10, top + r * hour, width, 1, '#dadce0']),
+      [left + 1, top + hour, wide - 14, hour * 2 - 1, '#039be5'],
+      [left + 4 * wide + 1, top + hour * 5, wide - 14, hour - 1, '#33b679'],
+    ],
+    texts: [
+      { text: title, x: left, y: 36, size: 26 },
+      ...names.flatMap((text, c) => [
+        { text, x: left + c * wide + 70, y: 74, size: 16 },
+        { text: String(new Date(sunday + c * DAY).getUTCDate()), x: left + c * wide + 74, y: 112, size: 28 },
+      ]),
+      ...Array.from({ length: 9 }, (_, r) => ({ text: `${String(9 + r).padStart(2, '0')}:00`, x: 40, y: top + r * hour + 6, size: 18 })),
+    ],
+  })
+}
+
 async function upload(page, who, buffer) {
   const chooser = page.waitForEvent('filechooser')
-  await page.click(`.person [data-act="upload"][data-who="${who}"]`)
+  await page.click(`.person [data-act="sources"][data-who="${who}"]`)
+  await page.click('.source[data-act="upload"]')
   await (await chooser).setFiles({ name: 'schedule.png', mimeType: 'image/png', buffer })
   await page.waitForSelector('#sheet .reading', { state: 'detached', timeout: 120_000 })
 }
@@ -93,11 +124,24 @@ export async function smoke(page, url) {
   })
 
   await page.goto(url)
+  assert.equal(await page.textContent('h1'), 'Who’s meeting?')
+  await page.fill('[data-row="0"]', 'Maya')
+  await page.fill('[data-row="1"]', 'Rob')
+  await page.click('[data-act="savepeople"]')
   assert.equal(await page.textContent('h1'), 'When are we both free?')
 
-  await upload(page, 0, await list(page))
+  await upload(page, 0, await list(page, [date(1), '09:00-17:00', date(8), '10:00-18:00', date(10), '16:00-23:00']))
   await page.click('[data-act="save"]')
   assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17]], [[8, 10, 18], [10, 16, 23]]], 'shift list')
+
+  // A second screenshot adds to the first, and repeats nothing.
+  await upload(page, 0, await list(page, [date(1), '09:00-17:00', date(2), '18:00-21:00']))
+  assert.match(await page.textContent('[data-summary]'), /^2 shifts here, 1 new\./)
+  await page.click('[data-mode="replace"]')
+  assert.equal(await page.textContent('[data-act="save"]'), 'Replace and save')
+  await page.click('[data-mode="add"]')
+  await page.click('[data-act="save"]')
+  assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17], [2, 18, 21]], [[8, 10, 18], [10, 16, 23]]], 'added list')
 
   await upload(page, 1, await rota(page))
   await page.click('[data-act="pick"][data-name="Robert"]')
@@ -111,6 +155,42 @@ export async function smoke(page, url) {
   const first = await page.textContent('.weeks strong')
   await page.click('.weeks [data-side="next"]')
   assert.notEqual(await page.textContent('.weeks strong'), first)
+
+  // A third person gets the group view, and removing them brings back the pair.
+  await page.click('.weeks [data-side="back"]')
+  await page.click('[data-act="people"]')
+  await page.click('[data-act="addrow"]')
+  await page.fill('[data-row="2"]', 'Noa')
+  await page.click('[data-act="savepeople"]')
+  assert.equal(await page.textContent('h1'), 'One more to go')
+  // Her calendar has a class twice a week, and a free day that isn't work.
+  await page.click('.person [data-act="sources"][data-who="2"]')
+  const chooser = page.waitForEvent('filechooser')
+  await page.click('.source[data-act="calendar"]')
+  const day = (offset) => new Date(sunday + offset * DAY).toISOString().slice(0, 10).replaceAll('-', '')
+  await (await chooser).setFiles({ name: 'noa.ics', mimeType: 'text/calendar', buffer: Buffer.from([
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT', `DTSTART:${day(1)}T100000`, `DTEND:${day(1)}T120000`, 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3', 'SUMMARY:Pottery', 'END:VEVENT',
+    'BEGIN:VEVENT', `DTSTART;VALUE=DATE:${day(0)}`, 'TRANSP:TRANSPARENT', 'SUMMARY:Birthday', 'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n')) })
+  await page.click('[data-act="save"]')
+  assert.deepEqual(shifts(await saved(page, 2)), [[[1, 10, 12], [3, 10, 12]], [[8, 10, 12]]], 'calendar file')
+  assert.equal(await page.textContent('.best p'), 'Best time for all 3')
+  await page.click('[data-act="day"]')
+  await page.waitForSelector('[aria-expanded="true"] + .each .track')
+  // A calendar screenshot adds events, and hours outside it aren't taken as free.
+  await upload(page, 2, await calendar(page))
+  assert.match(await page.textContent('[data-summary]'), /^2 events here, 2 new\./)
+  await page.click('[data-mode="replace"]')
+  assert.match(await page.textContent('#sheet'), /doesn’t show 17:00 to midnight/)
+  await page.click('[data-act="save"]')
+  assert.deepEqual(shifts(await saved(page, 2)), [[[0, 10, 12], [4, 14, 15]], [[8, 10, 12]]], 'calendar screenshot')
+  await page.click('[data-act="people"]')
+  await page.click('[data-act="droprow"][data-row="2"]')
+  assert.equal(await page.textContent('[data-act="savepeople"]'), 'Save and delete 1 schedule')
+  await page.click('[data-act="savepeople"]')
+  assert.equal(await page.textContent('.best p'), 'Best time together')
 
   assert.deepEqual(problems, [])
 }

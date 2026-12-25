@@ -1,4 +1,4 @@
-/** Finds and ranks the times when two people are both free. */
+/** Finds and ranks the times when everyone is free. */
 import { DAY_MINUTES, type Day, type Shift } from './schedule.ts'
 import { sharedDays, type Week } from './weeks.ts'
 
@@ -19,6 +19,12 @@ export interface Window {
   start: number
   end: number
   score: number
+}
+
+/** A time that suits everyone but one person. */
+export interface NearMiss extends Window {
+  /** Position of the person who is busy. */
+  without: number
 }
 
 export const DAY_START = 9 * 60
@@ -50,6 +56,16 @@ export function busySpans(shifts: Shift[], day: Day, buffer: number): Span[] {
   return spans.sort((a, b) => a[0] - b[0])
 }
 
+/** Hours of `day` that a screenshot didn't show. */
+export const hiddenSpans = (weeks: Week[], day: Day): Span[] =>
+  weeks.flatMap((w) => w.hidden ?? []).filter((s) => s.day === day).map((s): Span => [s.start, s.end])
+
+/** The part of `day` that can't be suggested: work, events and hidden hours. */
+export function takenSpans(weeks: Week[], day: Day, buffer: number): Span[] {
+  // Shifts of other weeks count too: a Saturday night shift reaches into Sunday.
+  return [...busySpans(weeks.flatMap((w) => w.shifts), day, buffer), ...hiddenSpans(weeks, day)]
+}
+
 export function freeSpans(busy: Span[], from = DAY_START, to = DAY_END): Span[] {
   const free: Span[] = []
   let cursor = from
@@ -77,19 +93,52 @@ function earliest(day: Day, now: Options['now']): number {
   return day < now.day ? Infinity : Math.ceil(now.minute / 15) * 15
 }
 
-/** Shared free windows in the week starting on `page`, best first. */
-export function rankWindows(a: Week[], b: Week[], page: Day, options: Options): Window[] {
-  // Shifts of other weeks count too: a Saturday night shift reaches into Sunday.
-  const shifts = [a, b].map((weeks) => weeks.flatMap((w) => w.shifts)) as [Shift[], Shift[]]
-  return sharedDays(a, b, page)
-    .filter((day) => !isUnclear(a, day) && !isUnclear(b, day))
+const byScore = (x: Window, y: Window) => y.score - x.score || x.day - y.day
+
+/** Shared free windows of `group` in the week starting on `page`, on days known for `everyone`. */
+function windowsFor(group: Week[][], everyone: Week[][], page: Day, options: Options): Window[] {
+  return sharedDays(everyone, page)
+    .filter((day) => !everyone.some((weeks) => isUnclear(weeks, day)))
     .flatMap((day) =>
-      freeSpans([...busySpans(shifts[0], day, options.buffer), ...busySpans(shifts[1], day, options.buffer)])
+      freeSpans([...group.flatMap((weeks) => takenSpans(weeks, day, options.buffer)), ...everyone.flatMap((weeks) => hiddenSpans(weeks, day))])
         .map(([start, end]): Span => [Math.max(start, earliest(day, options.now)), end])
         .filter(([start, end]) => end - start >= options.minLength)
         .map(([start, end]) => ({ day, start, end, score: score(start, end) })),
     )
-    .sort((x, y) => y.score - x.score || x.day - y.day)
+}
+
+/** Times when everyone is free in the week starting on `page`, best first. */
+export const rankWindows = (everyone: Week[][], page: Day, options: Options): Window[] =>
+  windowsFor(everyone, everyone, page, options).sort(byScore)
+
+/**
+ * Times in a group of three or more that suit everyone but one, best first. Leaves out any that
+ * overlap a time for everyone, and days when someone's hours are unknown rather than busy.
+ */
+export function nearMisses(everyone: Week[][], page: Day, options: Options): NearMiss[] {
+  if (everyone.length < 3) return []
+  const shared = rankWindows(everyone, page, options)
+  return everyone
+    .flatMap((_, without) =>
+      windowsFor(everyone.toSpliced(without, 1), everyone, page, options).map((w) => ({ ...w, without })),
+    )
+    .filter((w) => !shared.some((s) => s.day === w.day && s.start < w.end && w.start < s.end))
+    .sort(byScore)
+}
+
+/** Splits the day wherever the number of free people changes. */
+export function freeCounts(busy: Span[][]): { span: Span; count: number }[] {
+  const inside = busy.flat(2).filter((minute) => minute > DAY_START && minute < DAY_END)
+  const edges = [...new Set([DAY_START, ...inside, DAY_END])].sort((a, b) => a - b)
+  const parts: { span: Span; count: number }[] = []
+  edges.slice(0, -1).forEach((start, i) => {
+    const end = edges[i + 1]!
+    const count = busy.filter((spans) => !spans.some(([from, to]) => from < end && start < to)).length
+    const last = parts.at(-1)
+    if (last?.count === count) last.span[1] = end
+    else parts.push({ span: [start, end], count })
+  })
+  return parts
 }
 
 export function describeWindow({ start, end }: Pick<Window, 'start' | 'end'>): string {
