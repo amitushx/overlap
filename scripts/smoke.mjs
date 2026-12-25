@@ -210,6 +210,18 @@ export async function smoke(page, url) {
   await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
   assert.equal((await saved(page, 0))[0].shifts.length, 2, 'discarded')
 
+  // Asking again right after "Keep editing" still takes the second answer.
+  await page.click('.person [data-act="edit"][data-who="0"]')
+  await page.click('#sheet [data-act="add"]')
+  await page.evaluate(() => {
+    const press = (selector) => document.querySelector(selector).click()
+    press('[data-act="close"]')
+    press('#question [value="no"]')
+    press('[data-act="close"]')
+  })
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+
   // Deleting one schedule keeps the person and everyone else.
   await page.click('.person [data-act="edit"][data-who="0"]')
   await page.click('[data-act="deleteschedule"]')

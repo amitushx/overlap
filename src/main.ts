@@ -126,6 +126,12 @@ interface Question {
   deletes?: boolean
 }
 
+/**
+ * Takes the answer to the question on screen. It comes from the button, not from the dialog's close event:
+ * that one arrives late, and could answer the next question instead.
+ */
+let answer: ((yes: boolean) => void) | null = null
+
 /** Asks before something is lost. Closing the question any other way means no. `title` and `text` are HTML. */
 function ask({ title, text, yes, no, deletes }: Question): Promise<boolean> {
   if (question.open) return Promise.resolve(false)
@@ -133,10 +139,11 @@ function ask({ title, text, yes, no, deletes }: Question): Promise<boolean> {
   const refuse = `<button value="no" class="${deletes ? 'quiet' : 'primary'}" autofocus>${no}</button>`
   question.innerHTML = `<form method="dialog"><h2 id="question-title">${title}</h2><p id="question-text">${text}</p>
     <div class="actions">${deletes ? agree + refuse : refuse + agree}</div></form>`
-  question.returnValue = ''
+  // An earlier question may have been closed without a button.
+  answer?.(false)
   question.showModal()
   return new Promise((resolve) => {
-    question.addEventListener('close', () => resolve(question.returnValue === 'yes'), { once: true })
+    answer = resolve
   })
 }
 
@@ -901,6 +908,13 @@ sheet.addEventListener('change', (event) => {
     const line = sheet.querySelector('[data-summary]')
     if (line) line.textContent = summary(draft)
   }
+})
+
+question.addEventListener('submit', (event) => {
+  event.preventDefault()
+  question.close()
+  answer?.((event.submitter as HTMLButtonElement | null)?.value === 'yes')
+  answer = null
 })
 
 // Esc, or the back gesture on Android.
