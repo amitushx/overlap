@@ -2,6 +2,12 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.12.1 - 2026-12-25
+
+- The best time keeps up when the page stays open, instead of showing one that has passed.
+- Changes made in one tab are no longer lost when another tab saves.
+- A shift that ends the next day says so, and one longer than 16 hours asks you to check it.
+
 ## 0.12.0 - 2026-12-25
 
 - Softer movement: schedules slide in and out, shifts open and close gently, and a new best time fades in.

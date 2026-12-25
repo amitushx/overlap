@@ -31,7 +31,9 @@ export interface State {
   language?: Language
 }
 
-const KEY = 'overlap:v1'
+export const KEY = 'overlap:v1'
+/** What was stored when this tab last read or wrote it. */
+let seen: string | null = null
 
 export const MAX_PEOPLE = 6
 export const emptyPerson = (name = ''): Person => ({ name, weeks: [], shots: [] })
@@ -68,7 +70,8 @@ export function upgrade(person: Person | OldPerson): Person {
 
 export function load(): State {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    seen = localStorage.getItem(KEY)
+    const saved = JSON.parse(seen ?? 'null')
     if (!Array.isArray(saved?.people) || saved.people.length < 2) return emptyState()
     return { ...emptyState(), ...saved, people: saved.people.map(upgrade) }
   } catch {
@@ -76,10 +79,20 @@ export function load(): State {
   }
 }
 
+/** Whether another tab has saved or deleted something since. */
+export function changedElsewhere(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== seen
+  } catch {
+    return false
+  }
+}
+
 /** Deletes everything the app has stored. Returns false when the browser refused. */
 export function clear(): boolean {
   try {
     localStorage.removeItem(KEY)
+    seen = null
     return true
   } catch {
     return false
@@ -103,7 +116,9 @@ export function save(state: State): boolean {
   const people = structuredClone(state.people)
   for (;;) {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ ...state, people }))
+      const text = JSON.stringify({ ...state, people })
+      localStorage.setItem(KEY, text)
+      seen = text
       state.people = people
       return true
     } catch {

@@ -264,6 +264,16 @@ export async function smoke(page, url) {
   await start.press('ArrowDown')
   await start.press('Enter')
   assert.equal(await start.inputValue(), '08:30')
+  // A shift into the next day says so, and one that is nearly a day long asks to be checked.
+  const note = page.locator('#sheet .overnight').first()
+  const type = async (time) => {
+    await start.fill(time)
+    await start.press('Enter')
+  }
+  await type('18:00')
+  assert.equal(await note.textContent(), 'That’s 23 h, until the next day. Check the hours.')
+  await type('08:30')
+  assert.equal(await note.textContent(), '')
   // Removing a shift leaves nothing of it behind.
   const rows = await page.locator('#sheet .shift').count()
   await page.click('#sheet [data-act="add"]')
@@ -285,6 +295,47 @@ export async function smoke(page, url) {
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('overlap:v1')).minLength), 240)
   assert.equal(await page.textContent('#minLength-value'), '4 h')
   assert.equal(await page.locator('#sheet .sheet').count(), 0, 'a closed schedule is cleared')
+
+  // Another tab's changes show up here, and saving here keeps them.
+  const other = await page.context().newPage()
+  await other.goto(url)
+  await other.click('[data-act="people"]')
+  await other.click('[data-act="addrow"]')
+  await other.fill('[data-row="2"]', 'Dana')
+  await other.click('[data-act="savepeople"]')
+  await page.waitForSelector('.person:nth-of-type(3)')
+  await page.click('[data-act="language"]')
+  await page.click('[data-act="language"]')
+  const names = () => page.evaluate(() => JSON.parse(localStorage.getItem('overlap:v1')).people.map((p) => p.name))
+  assert.deepEqual(await names(), ['Maya', 'Rob', 'Dana'])
+  // Editing goes on when someone else is removed.
+  await page.click('.person [data-act="edit"][data-who="1"]')
+  await page.click('#sheet [data-act="add"]')
+  const open = await page.locator('#sheet .shift').count()
+  await other.click('[data-act="people"]')
+  await other.click('[data-act="droprow"][data-row="2"]')
+  await other.click('[data-act="savepeople"]')
+  await other.close()
+  await page.waitForSelector('.person:nth-of-type(3)', { state: 'detached' })
+  assert.equal(await page.locator('#sheet .shift').count(), open, 'the edit stays open')
+  await page.click('[data-act="close"]')
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+
+  // A page left open for a month doesn't go on suggesting a time that has passed.
+  const month = (ahead) => page.evaluate((ahead) => {
+    window.RealDate ??= Date
+    const Real = window.RealDate
+    const now = () => Real.now() + (ahead ? 30 * 86_400_000 : 0)
+    window.Date = class extends Real {
+      constructor(...parts) { super(...(parts.length ? parts : [now()])) }
+      static now() { return now() }
+    }
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, ahead)
+  await month(true)
+  assert.equal(await page.textContent('.hero h1'), 'That week is over')
+  await month(false)
 
   // Closing asks only when something would be lost.
   const title = () => page.textContent('#question[open] h2')

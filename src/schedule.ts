@@ -33,6 +33,11 @@ export function makeShift(day: Day, start: number, end: number): Shift {
   return { day, start, end: end <= start ? end + DAY_MINUTES : end }
 }
 
+/** Whether a shift goes on after midnight, rather than ending at it. */
+export const endsNextDay = (shift: Shift): boolean => shift.end > DAY_MINUTES
+/** Longer than this overnight is more likely a wrong hour than a shift. */
+export const LONG_SHIFT = 16 * 60
+
 export function clock(minutes: number): string {
   const m = ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`

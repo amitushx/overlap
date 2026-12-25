@@ -185,6 +185,10 @@ const en = {
   tapName: (owner: Owner | undefined) =>
     `Tap ${owner === undefined ? 'the right' : possessive(owner)} name. If it shows up with more than one spelling, tap each of them.`,
 
+  nextDay: 'Ends the next day',
+  veryLong: (length: string) => `That’s ${length}, until the next day. Check the hours.`,
+  changedElsewhere: 'This schedule was also changed in another tab. Saving replaces that with what’s here.',
+  removedElsewhere: (name: string) => `${name} was removed in another tab, so the changes here weren’t saved.`,
   isNew: 'New',
   startOf: (day: string) => `${day} start`,
   endOf: (day: string) => `${day} end`,
@@ -382,6 +386,10 @@ const he: Text = {
   spellings: 'אם השם מופיע בכמה צורות כתיבה, צריך ללחוץ על כולן.',
   tapName: (owner) => `צריך ללחוץ על השם ${owner === undefined ? 'הנכון' : of(owner)}. אם הוא מופיע בכמה צורות כתיבה, לוחצים על כולן.`,
 
+  nextDay: 'עד למחרת',
+  veryLong: (length) => `יוצא ${length}, עד למחרת. כדאי לבדוק את השעות.`,
+  changedElsewhere: 'הסידור הזה השתנה גם בלשונית אחרת. השמירה תחליף את השינוי ההוא במה שכתוב כאן.',
+  removedElsewhere: (name) => `השם ${name} הוסר בלשונית אחרת, ולכן השינויים כאן לא נשמרו.`,
   isNew: 'חדש',
   startOf: (day) => `${day}, שעת התחלה`,
   endOf: (day) => `${day}, שעת סיום`,

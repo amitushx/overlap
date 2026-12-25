@@ -64,9 +64,9 @@ which file does what.
   the week across the whole width. Narrow windows keep the phone layout.
 - Fields (0.11.0): times are typed or picked from a list of half hours. Chosen
   over minus and plus. The date opens a small calendar with the week marked.
+- Sharing the best time as a message: dropped by Amit (December 2026), no reason
+  given; don't suggest it again.
+- Open tabs (0.12.1): each takes in what another saved. When both changed the same
+  schedule, the one being edited stays open and says what saving replaces.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
-
-# Next, one at a time
-
-1. Idea: share the best time as a message.
