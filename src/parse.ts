@@ -79,6 +79,12 @@ function namesIn(cell: string): string[] {
 
 // ---- Table ----
 
+/** True for "27112" when 27/12 is expected: OCR tends to read the slash as a digit. */
+function resemblesDate(cell: string, expected: Day): boolean {
+  const date = fromDay(expected)
+  return new RegExp(`^\\D*0?${date.getUTCDate()}\\D?\\d?\\D?0?${date.getUTCMonth() + 1}(?!\\d{3})`).test(cell) && !findRange(cell)
+}
+
 /**
  * Works out which date each column stands for. Every date read in the table votes for
  * "column 0 is day X, going up or down", so one misread header can't shift a column.
@@ -102,9 +108,14 @@ function columnDays(table: TableText, near: Day): (Day | null)[] | null {
   }
   const best = [...votes.values()].sort((a, b) => b.columns.size - a.columns.size || b.count - a.count)[0]
   if (!best || best.columns.size < 3) return null
-  const first = Math.min(...best.columns)
-  const last = Math.max(...best.columns)
-  return table.digits[0]!.map((_, c) => (c >= first && c <= last ? best.base + best.step * c : null))
+  const dayAt = (c: number): Day => best.base + best.step * c
+  let first = Math.min(...best.columns)
+  let last = Math.max(...best.columns)
+  // The edge columns have no neighbour to vouch for them, so accept their date with a misread slash.
+  const looksDated = (c: number) => table.digits.some((row) => c in row && resemblesDate(row[c]!, dayAt(c)))
+  while (looksDated(first - 1)) first--
+  while (looksDated(last + 1)) last++
+  return table.digits[0]!.map((_, c) => (c >= first && c <= last ? dayAt(c) : null))
 }
 
 /** Every name in the day columns, most frequent first. */

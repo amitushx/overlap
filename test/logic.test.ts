@@ -36,6 +36,10 @@ describe('table screenshots', () => {
     ])
     expect(week.unclear.map(dayToIso)).toEqual(['2026-12-30'])
   })
+  it('keeps an edge column whose slash was misread', () => {
+    const digits = ltr.digits.with(0, ['', '27112', '28/12', '29/12', '30/12'])
+    expect(parseTable({ ...ltr, digits }, ['Tamar'], near)).toEqual(parseTable(ltr, ['Tamar'], near))
+  })
   it('needs a row of dates', () => {
     expect(parseTable({ text: ltr.text.slice(1), digits: ltr.digits.slice(1) }, ['Tamar'], near)).toBeNull()
   })

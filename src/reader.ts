@@ -12,6 +12,11 @@ const MAX_STORED_BYTES = 1_000_000
 
 const ocrPath = new URL('ocr/', document.baseURI).href
 
+interface Reading {
+  text: string
+  confidence: number
+}
+
 type Mode = 'hebrew' | 'digits' | 'latin'
 
 async function startWorker(mode: Mode): Promise<Worker> {
@@ -30,8 +35,8 @@ async function startWorker(mode: Mode): Promise<Worker> {
 }
 
 /** Runs OCR over the images with a few workers, keeping results in order. */
-async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () => void): Promise<string[]> {
-  const results: string[] = new Array(images.length).fill('')
+async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () => void): Promise<Reading[]> {
+  const results: Reading[] = new Array(images.length)
   const size = Math.min(images.length, 3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
   let next = 0
   await Promise.all(
@@ -40,7 +45,8 @@ async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () 
       try {
         while (next < images.length) {
           const i = next++
-          results[i] = (await worker.recognize(images[i]!)).data.text.trim()
+          const { text, confidence } = (await worker.recognize(images[i]!)).data
+          results[i] = { text: text.trim(), confidence }
           onEach()
         }
       } finally {
@@ -49,6 +55,23 @@ async function recognizeAll(mode: Mode, images: HTMLCanvasElement[], onEach: () 
     }),
   )
   return results
+}
+
+const SAMPLE = 24
+
+/**
+ * Picks the language of a table's names by reading some cells each way. Reading everything
+ * in both languages at once is no substitute: it garbles some Hebrew names.
+ */
+async function detectLanguage(crops: HTMLCanvasElement[]): Promise<'hebrew' | 'latin'> {
+  const step = Math.max(1, crops.length / SAMPLE)
+  const sample = Array.from({ length: Math.min(SAMPLE, crops.length) }, (_, i) => crops[Math.floor(i * step)]!)
+  const certainty = async (mode: Mode) => {
+    const words = (await recognizeAll(mode, sample, () => {})).filter((r) => /\p{L}.*\p{L}/su.test(r.text))
+    return words.reduce((sum, r) => sum + r.confidence, 0) / (words.length || 1)
+  }
+  const hebrew = await certainty('hebrew')
+  return hebrew >= (await certainty('latin')) ? 'hebrew' : 'latin'
 }
 
 function newCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -90,24 +113,28 @@ export async function readSchedule(image: Blob, onProgress: (fraction: number) =
   const grid = detectGrid(canvas.getContext('2d')!.getImageData(0, 0, width, height))
   if (!grid) {
     // Limiting a whole page to digits would turn its words into stray numbers.
-    const [text] = await recognizeAll('latin', [canvas], () => onProgress(1))
-    return { kind: 'list', text: text! }
+    const [page] = await recognizeAll('latin', [canvas], () => onProgress(1))
+    return { kind: 'list', text: page!.text }
   }
 
   const columns = grid.cells[0]!.length
   const scale = Math.min(4, Math.max(1, 3200 / width))
   const crops = grid.cells.flat().map((cell) => cropCell(canvas, cell, scale))
+  const language = await detectLanguage(crops)
+  onProgress(0.15)
   let done = 0
-  const text = await recognizeAll('hebrew', crops, () => onProgress((++done / crops.length) * 0.6))
+  const text = (await recognizeAll(language, crops, () => onProgress(0.15 + (++done / crops.length) * 0.5))).map(
+    (r) => r.text,
+  )
 
   // Only cells where the first pass saw a number need the more careful digit pass.
   const numeric = crops.flatMap((_, i) => (/\d/.test(text[i]!) ? [i] : []))
   done = 0
   const read = await recognizeAll('digits', numeric.map((i) => crops[i]!), () =>
-    onProgress(0.6 + (++done / numeric.length) * 0.4),
+    onProgress(0.65 + (++done / numeric.length) * 0.35),
   )
   const digits = text.map(() => '')
-  numeric.forEach((cell, i) => (digits[cell] = read[i]!))
+  numeric.forEach((cell, i) => (digits[cell] = read[i]!.text))
 
   const rows = (flat: string[]) => grid.cells.map((_, r) => flat.slice(r * columns, (r + 1) * columns))
   return { kind: 'table', table: { text: rows(text), digits: rows(digits) } }
