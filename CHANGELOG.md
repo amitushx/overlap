@@ -2,6 +2,10 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.9.1 - 2026-12-25
+
+- A screenshot that can't be read no longer opens a week of free days. You can try another one or type the hours in.
+
 ## 0.9.0 - 2026-12-25
 
 - Overlap opens and works without a connection after the first visit. Reading screenshots works offline once you've read one.
