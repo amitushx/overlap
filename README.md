@@ -79,3 +79,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/motion.ts` | Moves what changes on screen |
 | `src/text.ts` | Every text on screen, in English and Hebrew |
 | `src/main.ts` | The interface |
+
+## License
+
+[MIT](LICENSE). The font, the icons and the screenshot reader have licenses of their own, listed in [licenses.txt](public/licenses.txt).

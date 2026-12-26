@@ -92,5 +92,7 @@ which file does what.
 - Naming a schedule (0.16.0): a name field under each picked schedule, for its
   shifts and, when it's picked alone, the file. The first person's starts as
   "Work". Chosen over typing in the preview, and over a name for the file only.
+- License (0.16.2): MIT. Chosen over AGPL-3.0 and Apache-2.0. `public/licenses.txt`
+  ships with the site and covers everything bundled.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
