@@ -2,6 +2,34 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.17.2 - 2026-12-26
+
+### For developers
+
+- A form for reporting bugs, which asks people not to attach real schedules.
+
+## 0.17.1 - 2026-12-26
+
+### For developers
+
+- The README is short, with a banner. The details moved to `docs/how-it-works.md` and `docs/development.md`.
+- `npm run banner` draws the banner from the built app, with made-up people.
+
+## 0.17.0 - 2026-12-26
+
+- The version is at the bottom of the page, beside "What's new", which lists what changed in each one. A dot shows when there's something you haven't seen.
+
+### For developers
+
+- `src/news.ts` holds the lines for "What's new", in English and Hebrew. A test checks that it has the same versions as this file.
+
+## 0.16.2 - 2026-12-26
+
+### For developers
+
+- Overlap is under the MIT License. `public/licenses.txt` ships with the site and holds the licenses of everything it includes.
+- A test fails when a bundled package changes version, as a reminder to check that file.
+
 ## 0.16.1 - 2026-12-26
 
 - The names screen is no longer squeezed into columns after deleting everything. The same is fixed when going back a month in the date picker, and back to a rota.

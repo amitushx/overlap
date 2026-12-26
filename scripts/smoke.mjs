@@ -182,8 +182,28 @@ export async function smoke(page, url) {
   const robert = Array.from({ length: 9 }, (_, c) => (c % 2 ? [c, 15, 22] : [c, 9, 15]))
   assert.deepEqual(shifts(await saved(page, 1)), [robert.slice(0, 7), robert.slice(7)], 'rota')
 
+  // What's new has a dot for someone who used an earlier version, until it is opened.
+  const dots = () => page.locator('.version .dot').count()
+  assert.equal(await dots(), 0, 'nothing is news to a new visitor')
+  await page.evaluate(() => {
+    const older = JSON.parse(localStorage.getItem('overlap:v1'))
+    delete older.seenNews
+    localStorage.setItem('overlap:v1', JSON.stringify(older))
+  })
+  await page.reload()
+  assert.match(await page.textContent('.version'), /^Version \d+\.\d+\.\d+ /)
+  assert.equal(await dots(), 1, 'an update shows a dot')
+  await page.click('[data-act="news"]')
+  assert.equal(await page.locator('.news li').count(), 5)
+  await page.click('[data-act="allnews"]')
+  assert.ok((await page.locator('.news li').count()) > 5, 'all versions')
+  await page.click('#sheet [data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+  assert.equal(await dots(), 0, 'the dot goes once it was opened')
+
   // Everything is saved, and the arrows move between the two weeks.
   await page.reload()
+  assert.equal(await dots(), 0, 'the dot stays away')
   assert.equal(await page.textContent('.best h1'), 'Sunday evening')
   const first = await page.textContent('.weeks strong')
   await page.click('.weeks [data-side="next"]')

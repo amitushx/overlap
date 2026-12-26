@@ -1,0 +1,47 @@
+name: Something went wrong
+description: Overlap misread a schedule, suggested a wrong time, or didn't work
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public. Please don't attach real schedules or calendar files**, since they hold other people's names and hours. Describe them, or make one up. English and Hebrew are both fine.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected.
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: What were you adding?
+      options:
+        - A shift list
+        - A team rota
+        - A calendar screenshot
+        - A calendar file
+        - Hours typed in
+        - Nothing, it was something else
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer, and browser
+      placeholder: iPhone, Safari
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the bottom of Overlap's main screen.
+      placeholder: 0.17.2
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before sending
+      options:
+        - label: Nothing here shows real people's names or schedules
+          required: true

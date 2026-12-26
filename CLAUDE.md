@@ -1,8 +1,8 @@
 # Overlap
 
 A static phone-first web app that finds when two to six people are all free, from
-screenshots of their work schedules. The README covers how it works and
-which file does what.
+screenshots of their work schedules. `docs/how-it-works.md` covers how it works,
+and `docs/development.md` which file does what.
 
 # Working here
 
@@ -12,7 +12,8 @@ which file does what.
   `npm run smoke -- --safari`. Without them installed, both run in Docker with
   `mcr.microsoft.com/playwright`, at the version of `playwright-core`.
 - Every change gets a version in `package.json` and an entry in
-  `CHANGELOG.md`. CI checks that they match.
+  `CHANGELOG.md`. CI checks that they match. A change people would notice also gets
+  a short line in `src/news.ts`, in both languages.
 - **Merging to `main` publishes the live site.** Say so before merging.
   Approval to commit covers the commit only, not pushing or merging.
 - Test with made-up names and schedules. Real screenshots stay in
@@ -92,5 +93,13 @@ which file does what.
 - Naming a schedule (0.16.0): a name field under each picked schedule, for its
   shifts and, when it's picked alone, the file. The first person's starts as
   "Work". Chosen over typing in the preview, and over a name for the file only.
+- License (0.16.2): MIT. Chosen over AGPL-3.0 and Apache-2.0. `public/licenses.txt`
+  ships with the site and covers everything bundled.
+- Version and What's new (0.17.0): at the bottom, with a dot until What's new is
+  opened. Chosen over no dot, and over a version pill beside the name. No dot for
+  new visitors, or for versions with only developers' notes.
+- README (0.17.1): a banner with an English and a Hebrew phone, then short
+  sections. Chosen over a picture for each step, and over a list beside one phone.
+  Details go in `docs/`. Run `npm run banner` when the design changes.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
