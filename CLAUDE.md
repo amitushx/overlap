@@ -101,5 +101,8 @@ and `docs/development.md` which file does what.
 - README (0.17.1): a banner with an English and a Hebrew phone, then short
   sections. Chosen over a picture for each step, and over a list beside one phone.
   Details go in `docs/`. Run `npm run banner` when the design changes.
+- Releases (0.17.3): after a merge is live and tested, every version gets a tag, and
+  a release is made only when people would notice a change. Chosen over tags only,
+  and over doing it by hand. Notes come from `CHANGELOG.md`.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

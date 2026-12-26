@@ -9,7 +9,7 @@ npm run dev
 
 `npm run check` runs what CI runs, except the page test: `npm run smoke` opens the built site in Chrome and reads two made-up screenshots. Add `-- --safari` for Safari's engine.
 
-Merging to `main` runs the checks, publishes to GitHub Pages and tests the live site. Versions are listed in [CHANGELOG.md](../CHANGELOG.md).
+Merging to `main` runs the checks, publishes to GitHub Pages and tests the live site. Then it tags every new version, and makes a GitHub release when people would notice a change (`npm run release`, with `-- --dry-run` to only see what it would do). Versions are listed in [CHANGELOG.md](../CHANGELOG.md).
 
 `npm run banner` draws the picture at the top of the README again, from the built app. Run it when the design changes.
 

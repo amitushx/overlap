@@ -2,6 +2,12 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.17.3 - 2026-12-26
+
+### For developers
+
+- After a merge is live and tested, `npm run release` tags every new version. It makes a GitHub release when people would notice a change, with its notes from this file.
+
 ## 0.17.2 - 2026-12-26
 
 ### For developers
