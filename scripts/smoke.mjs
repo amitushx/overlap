@@ -198,8 +198,8 @@ export async function smoke(page, url) {
   await page.click('[data-act="allnews"]')
   assert.ok((await page.locator('.news li').count()) > 5, 'all versions')
   await page.click('#sheet [data-act="close"]')
-  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
-  assert.equal(await dots(), 0, 'the dot goes once it was opened')
+  // The page is drawn again a moment after the window closes. This fails if the dot never goes.
+  await page.waitForSelector('.version .dot', { state: 'detached' })
 
   // Everything is saved, and the arrows move between the two weeks.
   await page.reload()
