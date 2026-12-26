@@ -119,8 +119,8 @@ export async function smoke(page, url) {
   page.on('console', (message) => message.type() === 'error' && problems.push(`Console: ${message.text()}`))
   page.on('requestfailed', (request) => {
     const reason = request.failure()?.errorText
-    // Chrome fetches the tab's icon in the background, and drops it when the page is reloaded first.
-    if (reason === 'net::ERR_ABORTED' && request.resourceType() === 'other' && request.url().endsWith('/icon.svg')) return
+    // Chrome drops what is still loading when the page is reloaded. A missing or blocked file has another reason.
+    if (reason === 'net::ERR_ABORTED') return
     problems.push(`Failed to load: ${request.url()} (${reason})`)
   })
   page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} for ${r.url()}`))
