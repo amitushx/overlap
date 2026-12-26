@@ -2,6 +2,16 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.19.1 - 2026-12-27
+
+- Tapping another spelling of a name keeps what you corrected: changed, added and removed shifts, days marked free, removed weeks and moved dates.
+- Corrections made for one person are never applied to another. They come back if you pick that name again.
+
+### For developers
+
+- `src/corrections.ts` finds what was corrected and applies it when the names change.
+- A rota's dates move only when there is room for everyone in it. Before, someone without room stayed behind.
+
 ## 0.19.0 - 2026-12-27
 
 - Choose when you like to meet, right above the best time: any time, mornings, afternoons or evenings. Those hours come first, and the others are still listed.

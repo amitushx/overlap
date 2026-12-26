@@ -247,9 +247,40 @@ export async function smoke(page, url) {
   await page.waitForSelector('#sheet[open] .reading')
   await doneReading(page)
   await page.click('[data-act="pick"][data-name="Robert"]')
+  // Corrections stay with the name they were made for: Robert is on Sunday morning, and Daniel in the evening.
+  const sundays = () => page.locator('.days > li').first().locator('.shift input').evaluateAll((all) => all.map((input) => input.value).filter(Boolean))
+  const morning = page.locator('.days > li').first().locator('[data-edge="start"]')
+  await morning.fill('10:00')
+  await morning.press('Tab')
+  await page.click('[data-act="pick"][data-name="Daniel"]')
+  assert.deepEqual(await sundays(), ['10:00', '15:00', '15:00', '22:00'], 'another name keeps corrections')
+  await page.click('[data-act="pick"][data-name="Robert"]')
+  assert.deepEqual(await sundays(), ['15:00', '22:00'], 'and doesn’t get those of someone else')
+  await page.click('[data-act="pick"][data-name="Daniel"]')
+  await page.click('[data-act="pick"][data-name="Robert"]')
+  assert.deepEqual(await sundays(), ['10:00', '15:00'], 'they come back with the name')
+  await morning.fill('09:00')
+  await morning.press('Tab')
   await page.click('[data-act="save"]')
   const robert = Array.from({ length: 9 }, (_, c) => (c % 2 ? [c, 15, 22] : [c, 9, 15]))
   assert.deepEqual(shifts(await saved(page, 1)), [robert.slice(0, 7), robert.slice(7)], 'rota')
+
+  // The same goes for a saved schedule, whose dates may have been moved too.
+  await page.click('[data-act="edit"][data-who="1"]')
+  await morning.fill('10:00')
+  await morning.press('Tab')
+  const weekStart = page.locator('#sheet [data-field="week"]')
+  const later = new Date(sunday + 28 * DAY).toISOString().slice(0, 10)
+  await weekStart.evaluate((input, date) => {
+    input.value = date
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }, later)
+  await page.click('[data-act="pick"][data-name="Daniel"]')
+  assert.deepEqual(await sundays(), ['10:00', '15:00', '15:00', '22:00'], 'a saved schedule keeps corrections')
+  assert.equal(await weekStart.inputValue(), later, 'and its dates')
+  await page.click('[data-act="close"]')
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
 
   // What's new has a dot for someone who used an earlier version, until it is opened.
   const dots = () => page.locator('.version .dot').count()

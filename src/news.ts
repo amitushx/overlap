@@ -11,6 +11,14 @@ export interface News {
 /** Newest first. A test checks that it matches the change log. */
 export const news: News[] = [
   {
+    version: '0.19.1',
+    date: '2026-12-27',
+    text: {
+      en: ['Tapping another spelling of a name keeps the shifts you corrected.'],
+      he: ['בחירה בכתיב נוסף של שם שומרת על התיקונים במשמרות.'],
+    },
+  },
+  {
     version: '0.19.0',
     date: '2026-12-27',
     text: {

@@ -61,17 +61,19 @@ export function weeksFromTable(first: Day, last: Day, shifts: Shift[], unclear: 
   return weeks
 }
 
-/** Puts weeks into a schedule. They replace the days they cover and leave every other day alone. */
-export function mergeWeeks(saved: Week[], added: Week[]): Week[] {
-  const kept = saved.flatMap((week) => {
-    const days = daysOf(week).filter((day) => !added.some((w) => covers(w, day)))
+/** The parts of weeks around the days that are left out. */
+export const withoutDays = (weeks: Week[], leaveOut: (day: Day) => boolean): Week[] =>
+  weeks.flatMap((week) => {
+    const days = daysOf(week).filter((day) => !leaveOut(day))
     if (days.length === week.days) return [week]
     const starts = days.filter((day) => !days.includes(day - 1))
     const ends = days.filter((day) => !days.includes(day + 1))
     return starts.map((start, i) => cut(week, start, ends[i]!))
   })
-  return sortWeeks([...kept, ...added])
-}
+
+/** Puts weeks into a schedule. They replace the days they cover and leave every other day alone. */
+export const mergeWeeks = (saved: Week[], added: Week[]): Week[] =>
+  sortWeeks([...withoutDays(saved, (day) => isKnown(added, day)), ...added])
 
 /** Hours that are hidden in both of two schedules for the same day. */
 const hiddenInBoth = (a: Shift[], b: Shift[]): Shift[] =>
