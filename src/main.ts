@@ -6,6 +6,7 @@ import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, tableNames } from './parse.ts'
 import { redrawCard, redrawDay, redrawMain, redrawNames, redrawNote, unfold } from './motion.ts'
+import { correctionsIn, moveCorrection, movedBy, readCorrected, type Correction } from './corrections.ts'
 import { allNames, gather, namesAmong, sortFiles, uniqueNames, weeksOf, type Reading } from './gather.ts'
 import { fileName, weekOf, writeCalendar, type Entry } from './export.ts'
 import { isUnseen, newest, news, type News } from './news.ts'
@@ -16,7 +17,7 @@ import { clock, endsNextDay, fromDay, isoToDay, LONG_SHIFT, makeShift, typedTime
 import { changedElsewhere, clear, emptyPerson, emptyState, KEY, load, MAX_PEOPLE, save, type Person, type Shot } from './store.ts'
 import { matchNames, similarFirst } from './rota.ts'
 import { follow, mergeRows, type Row } from './tabs.ts'
-import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shiftWeek, shotsOf, sortWeeks, WEEK_DAYS, type Week } from './weeks.ts'
+import { combineWeeks, covers, daysOf, dayRange, indexFor, isKnown, mergeWeeks, middleOf, pageStarts, sharedDays, shiftWeek, shotsOf, sortWeeks, WEEK_DAYS, withoutDays, type Week } from './weeks.ts'
 import { languageNames, otherLanguage, pickLanguage, texts } from './text.ts'
 import { calendarTexts } from './zip.ts'
 
@@ -46,6 +47,8 @@ interface Draft {
   failed: { retry: boolean } | null
   /** The saved weeks being edited were changed in another tab. */
   clash: boolean
+  /** Corrections to hours of names that aren't picked now. */
+  asleep: Correction[]
   /** `contents` when it opened, to tell whether closing would lose anything. */
   start: string
 }
@@ -802,7 +805,7 @@ function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, 
   const { weeks, shots, adding } = structuredClone(source)
   rota = null
   dropPile()
-  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, message: '', failed: null, clash: false, start: '' }
+  draft = { who, name: state.people[who]!.name, weeks, week: weekFor(weeks, day), shots, adding, replace: false, message: '', failed: null, clash: false, asleep: [], start: '' }
   draft.start = contents(draft)
   renderSheet()
   if (!sheet.open) sheet.showModal()
@@ -931,9 +934,18 @@ function useWeeks(d: Draft, shot: Shot, weeks: Week[], day: Day): void {
   d.week = weekFor(d.weeks, day)
 }
 
-function applyPicked(d: Draft, shot: Shot, day: Day): void {
-  const weeks = parseTable(shot.table!, shot.picked, shot.readOn)
-  if (weeks) useWeeks(d, shot, weeks, day)
+/** Reads a saved table again for other names, where the user moved it, and keeps what was corrected. */
+function applyPicked(d: Draft, shot: Shot, picked: string[], day: Day): void {
+  const own = d.weeks.filter((w) => w.shot === shot.id && !w.alsoFrom)
+  const others = d.weeks.filter((w) => !own.includes(w))
+  const table = (names: string[]) => parseTable(shot.table!, names, shot.readOn) ?? []
+  const by = movedBy(table(shot.picked), own)
+  const readFor = (names: string[]) => withoutDays(table(names).map((w) => shiftWeek(w, by ?? 0)), (read) => isKnown(others, read))
+  const corrections = by === null ? [] : correctionsIn(readFor(shot.picked), own, shot.picked)
+  const { weeks, asleep } = readCorrected({ all: readFor, tables: readFor }, picked, [...corrections, ...d.asleep])
+  shot.picked = picked
+  d.asleep = asleep
+  if (weeks.length) useWeeks(d, shot, weeks, day)
 }
 
 /** Saved weeks with days that a draft covers too. */
@@ -960,7 +972,7 @@ const nextShot = (d: Draft) => Math.max(0, ...[...state.people[d.who]!.shots, ..
 /** Nothing is added for them yet. */
 function emptyDraft(who: Who): Draft {
   const week = blankWeek(sundayOf(today()))
-  return { who, name: state.people[who]!.name, weeks: [week], week, shots: [], adding: true, replace: false, message: '', failed: null, clash: false, start: '' }
+  return { who, name: state.people[who]!.name, weeks: [week], week, shots: [], adding: true, replace: false, message: '', failed: null, clash: false, asleep: [], start: '' }
 }
 
 /** Adds what the screenshots say about someone to their draft, which keeps what was changed in it. */
@@ -974,18 +986,21 @@ function takeSources(d: Draft, sources: Source[], own: string[]): void {
     sourceOf.set(shot, s)
     const weeks = weeksOf(s, shot.picked, shot.id)
     if (weeks.length) d.weeks = gather(had ? [d.weeks, weeks] : [weeks])
+    // A week that was removed is back when a new screenshot has it.
+    d.asleep = d.asleep.filter((c) => c.kind !== 'dropped' || !isKnown(weeks, c.day))
     if (s.guessedMonth) d.message = t.guessedMonth
   }
   d.week = weekFor(d.weeks, today())
 }
 
-/** Reads the screenshots again for other names. */
+/** Reads the screenshots again for other names, and keeps what was corrected. */
 function pickNames(d: Draft, picked: string[], day: Day): void {
-  const weeks = gather(d.shots.map((shot) => {
-    const s = sourceOf.get(shot)!
-    shot.picked = namesAmong(s.names, picked)
-    return weeksOf(s, shot.picked, shot.id)
-  }))
+  const read = (shots: Shot[], names?: string[]) => gather(shots.map((shot) => weeksOf(sourceOf.get(shot)!, names ?? shot.picked, shot.id)))
+  const corrections = correctionsIn(read(d.shots), d.weeks, pickedOf(d))
+  const readers = { all: (names: string[]) => read(d.shots, names), tables: (names: string[]) => read(d.shots.filter((s) => s.table), names) }
+  const { weeks, asleep } = readCorrected(readers, picked, [...corrections, ...d.asleep])
+  d.asleep = asleep
+  for (const shot of d.shots) shot.picked = namesAmong(sourceOf.get(shot)!.names, picked)
   d.weeks = weeks.length ? weeks : [blankWeek(sundayOf(today()))]
   d.week = weekFor(d.weeks, day)
 }
@@ -1600,34 +1615,38 @@ function edit(who: Who, day?: string): void {
   row.querySelector<HTMLElement>('[data-act="add"]')?.focus({ preventScroll: true })
 }
 
-/**
- * Shifts keep their weekday. Weeks from one screenshot move together, since a wrong guess affects them all.
- * Returns whether there was room for them.
- */
-function moveWeek(d: Draft, by: number, shot = d.week.shot): boolean {
-  const moving = d.weeks.filter((w) => (shot === undefined ? w === d.week : w.shot === shot))
-  const taken = d.weeks.filter((w) => !moving.includes(w)).flatMap(daysOf)
-  d.message = ''
-  if (moving.flatMap(daysOf).some((day) => taken.includes(day + by))) {
-    d.message = t.weekTaken
-    return false
-  }
+/** Shifts keep their weekday. Weeks from one screenshot move together, since a wrong guess affects them all. */
+function moveWeek(d: Draft, by: number, shot = d.week.shot): void {
+  const moving = movingWith(d, shot)
+  d.asleep = d.asleep.map((c) => (!isKnown(moving, c.day) ? c : moveCorrection(c, by)))
   for (const week of moving) Object.assign(week, shiftWeek(week, by))
   d.weeks = sortWeeks(d.weeks)
-  return true
+}
+
+const movingWith = (d: Draft, shot = d.week.shot): Week[] => d.weeks.filter((w) => (shot === undefined ? w === d.week : w.shot === shot))
+
+/** Whether the dates a screenshot's weeks would move to are free of other weeks. */
+function hasRoom(d: Draft, by: number, shot = d.week.shot): boolean {
+  const moving = movingWith(d, shot)
+  const others = d.weeks.filter((w) => !moving.includes(w))
+  return !moving.flatMap(daysOf).some((day) => isKnown(others, day + by))
 }
 
 /** Moves the week on screen. The dates of a rota are the same for everyone in it. */
 function moveDates(d: Draft, by: number): void {
   const shot = shotOf(d)
   const source = shot && sourceOf.get(shot)
-  if (!moveWeek(d, by) || !source) return
-  // For names picked later.
-  source.moved += by
-  for (const other of rota?.members ?? []) {
+  const others = (source ? (rota?.members ?? []) : []).flatMap((other) => {
     const same = other === d ? undefined : other.shots.find((s) => sourceOf.get(s) === source)
-    if (same) moveWeek(other, by, same.id)
-  }
+    return same ? [{ other, id: same.id }] : []
+  })
+  const room = hasRoom(d, by) && others.every(({ other, id }) => hasRoom(other, by, id))
+  d.message = room ? '' : t.weekTaken
+  if (!room) return
+  moveWeek(d, by)
+  for (const { other, id } of others) moveWeek(other, by, id)
+  // For names picked later.
+  if (source) source.moved += by
 }
 
 let uploadFor: Who = 0
@@ -1726,9 +1745,8 @@ function act(button: HTMLElement): void {
       const picked = shot.picked.includes(name) ? shot.picked.filter((n) => n !== name) : [...shot.picked, name]
       // Without a name every day would look free.
       if (!picked.length && !d.adding) return
-      shot.picked = picked
-      if (!d.name && shot.picked.length) d.name = name
-      applyPicked(d, shot, middleOf(d.week))
+      if (!d.name && picked.length) d.name = name
+      applyPicked(d, shot, picked, middleOf(d.week))
       redrawNames(sheet, () => keepFocus(sheet, renderSheet))
       return sheet.querySelector('.turn')?.classList.add('fade')
     }

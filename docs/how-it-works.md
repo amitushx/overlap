@@ -5,7 +5,7 @@
 - **Personal shift lists**, such as a shift app's "my shifts" page: a date followed by the hours worked.
 - **Calendar screenshots**: a week, a few days or one day drawn against the hours, or a list of events. Coloured blocks become busy hours. Month views don't show hours, so they can't be read.
 - **Calendar files**: an .ics file, or the .zip that Google Calendar exports. This week and the next three are read, or more if someone's schedule goes further. Repeating events and time zones are handled, and events marked as free are left out.
-- **Team rotas**: a ruled table with a date per column and names in the cells. You tap your name once and it collects your shifts. If others in your group are in it too, you can add them all from the same screenshot. Hebrew and English names work, and so do right-to-left tables.
+- **Team rotas**: a ruled table with a date per column and names in the cells. You tap your name once and it collects your shifts. If your name is spelled in more than one way, tap each one: what you already corrected stays. If others in your group are in it too, you can add them all from the same screenshot. Hebrew and English names work, and so do right-to-left tables.
 
 You can add several screenshots at once: choose them together, paste them, or drop them in the window or on someone's card. They are read one after another and become one schedule to check, with hours that are in more than one counted once. A screenshot that can't be read is marked and adds nothing. If someone's name is in one rota and not in another, Overlap says which.
 

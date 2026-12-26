@@ -111,5 +111,8 @@ and `docs/development.md` which file does what.
 - Meeting hours (0.19.0): Any, Morning, Afternoon and Evening right above the best
   time. Chosen over a field in the preferences, and over dragging exact hours. A
   preference, not a filter. It starts on Evening, which ranks as before.
+- Corrections (0.19.1): they belong to the name they were made for. Another spelling
+  keeps them, and another person never gets them. What a name added later says is
+  shown even when it repeats hours that were corrected.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
