@@ -803,15 +803,28 @@ function openDraft(who: Who, source: Pick<Draft, 'weeks' | 'shots' | 'adding'>, 
 /** What closing the sheet would lose. */
 const contents = (d: Draft): string => JSON.stringify([d.weeks, d.shots.map((s) => [s.picked, !!s.table])])
 
+function forget(): void {
+  draft = null
+  rota = null
+  exporting = null
+  dropPile()
+}
+
+/** Closes the sheet and forgets what was in it at once, so that nothing is added to it anymore. */
+function shut(): void {
+  forget()
+  sheet.close()
+}
+
 async function closeSheet(): Promise<void> {
   if (pile?.reading) {
     const read = pile.sources.filter((s) => s.state === 'read').length
-    if (!read || (await ask({ title: t.stopTitle, text: t.stopText(read), yes: t.stop, no: t.keepReading }))) sheet.close()
+    if (!read || (await ask({ title: t.stopTitle, text: t.stopText(read), yes: t.stop, no: t.keepReading }))) shut()
     return
   }
   if (rota) {
     if (draft) return backToRota()
-    if (await askToDiscard(t.keepsPeople)) sheet.close()
+    if (await askToDiscard(t.keepsPeople)) shut()
     return
   }
   const d = draft
@@ -819,7 +832,7 @@ async function closeSheet(): Promise<void> {
     const kept = state.people[d.who]!.weeks.length ? t.keepsSchedule(ownerOf(d.who)) : t.notSavedYet
     if (!(await askToDiscard(kept))) return
   }
-  sheet.close()
+  shut()
 }
 
 async function deleteSchedule(who: Who): Promise<void> {
@@ -835,7 +848,7 @@ async function deleteSchedule(who: Who): Promise<void> {
   if (!yes) return
   state.people[who] = emptyPerson(name)
   persist()
-  sheet.close()
+  shut()
   scrollTo({ top: 0 })
 }
 
@@ -1480,8 +1493,8 @@ function sync(): boolean {
   else if (draft) syncDraft(draft, before, places)
   else if (pile) {
     if (pile.who >= 0) renderSheet()
-    else sheet.close()
-  } else if (sheet.open && places.some((to, who) => to !== who)) sheet.close()
+    else shut()
+  } else if (sheet.open && places.some((to, who) => to !== who)) shut()
   else if (sheet.open && exporting) renderExport(exporting)
 
   if (!setup) setup = isBlank() ? { ...openSetup(), message: notice } : null
@@ -1508,7 +1521,7 @@ function syncRota(r: Rota, before: Person[], places: (Who | undefined)[]): void 
   r.message = gone.filter(isIn).map((d) => t.removedElsewhere(before[d.who]!.name)).join(' ')
   r.members = r.members.filter((d) => !gone.includes(d))
   if (draft && gone.includes(draft)) draft = null
-  if (!r.members.length) return sheet.close()
+  if (!r.members.length) return shut()
   for (const d of r.members) {
     d.who = places[d.who]!
     d.name = state.people[d.who]!.name
@@ -1534,7 +1547,7 @@ function syncDraft(d: Draft, before: Person[], places: (Who | undefined)[]): voi
   if (who === undefined) {
     notice = t.removedElsewhere(old.name || t.unnamed(d.who))
     draft = null
-    return sheet.close()
+    return shut()
   }
   const person = state.people[who]!
   const unchanged = contents(d) === d.start
@@ -1546,7 +1559,7 @@ function syncDraft(d: Draft, before: Person[], places: (Who | undefined)[]): voi
   } else if (JSON.stringify(old.weeks) !== JSON.stringify(person.weeks)) {
     if (!unchanged) d.clash = true
     else if (person.weeks.length) return void openDraft(who, { ...person, adding: false }, middleOf(d.week))
-    else return sheet.close()
+    else return shut()
   }
   renderSheet()
 }
@@ -1761,7 +1774,7 @@ function saveDraft(d: Draft): void {
 function finishSaving(d: Draft): void {
   viewing = middleOf(d.week)
   redrawMain(app, null, persist)
-  sheet.close()
+  shut()
   scrollTo({ top: 0 })
 }
 
@@ -1859,10 +1872,8 @@ sheet.addEventListener('cancel', (event) => {
 })
 
 sheet.addEventListener('close', () => {
-  draft = null
-  rota = null
-  exporting = null
-  dropPile()
+  // The browser can close it by itself. This comes a moment late, when it may already be open for something else.
+  if (!sheet.open) forget()
   // Once it has slid away, unless it was opened again.
   setTimeout(() => sheet.open || (sheet.innerHTML = ''), 400)
   refresh()

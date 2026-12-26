@@ -216,6 +216,27 @@ export async function smoke(page, url) {
   await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
   assert.equal((await saved(page, 1)).length, 0)
 
+  // A file dropped the moment the window closes goes to the card, not to what was closed.
+  await give(page, 'drop', '.person[data-drop="1"] h2', [{ buffer: more }])
+  await page.waitForSelector('#sheet[open] .reading')
+  await doneReading(page)
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#question[open]')
+  const reopened = await page.evaluate(async () => {
+    const sheet = document.querySelector('#sheet')
+    document.querySelector('#question [value="yes"]').click()
+    for (let i = 0; i < 20 && sheet.open; i++) await Promise.resolve()
+    if (sheet.open) return 'still open'
+    const data = new DataTransfer()
+    data.items.add(new File(['notes'], 'notes.txt', { type: 'text/plain' }))
+    document.querySelector('.person[data-drop="0"]').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+    await new Promise((done) => setTimeout(done, 600))
+    return sheet.open && document.querySelector('#sheet-title').textContent
+  })
+  assert.equal(reopened, 'Add to Maya’s schedule')
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+
   // Dropping on a card opens the window for that person. Other files are named and left out.
   const lit = await give(page, 'drop', '.person[data-drop="1"] h2', [{ buffer: Buffer.from('notes'), name: 'notes.docx', type: 'application/msword' }])
   assert.equal(lit, '1')
