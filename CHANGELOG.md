@@ -2,6 +2,14 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.16.0 - 2026-12-26
+
+- Add to a calendar: pick shared free times, your schedule or anyone else's, and get one calendar file. The best time is already picked, and you choose what each schedule is called.
+
+### For developers
+
+- `src/export.ts` writes the .ics file, with times in UTC.
+
 ## 0.15.0 - 2026-12-25
 
 - New colours: pink and yellow overlap in tomato. The icon matches, and the letters are rounder.

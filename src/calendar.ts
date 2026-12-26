@@ -84,7 +84,7 @@ function toWall(utc: number, zone: string): number {
   return Date.UTC(part.year!, part.month! - 1, part.day, part.hour, part.minute, part.second)
 }
 
-function toUtc({ wall, zone }: Pick<Stamp, 'wall' | 'zone'>): number {
+export function toUtc({ wall, zone }: Pick<Stamp, 'wall' | 'zone'>): number {
   // The second pass settles times close to a clock change.
   const guess = wall - (toWall(wall, zone) - wall)
   return wall - (toWall(guess, zone) - guess)

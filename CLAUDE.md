@@ -84,5 +84,13 @@ which file does what.
   burgundy, so they don't look like the best time. Chosen over green, plum and
   the earlier indigo, and over Assistant, Miriam Libre, IBM Plex Sans Hebrew and
   Rubik.
+- Adding to a calendar (0.16.0): one window from a button on the best time, which
+  is already picked. Chosen over a button on each person's card, and over
+  calendar buttons on every row with a bar at the bottom. An .ics file, for the
+  week on screen. Only the first person's shifts show as busy, so other people's
+  don't block the calendar, or come back as theirs if it is read here again.
+- Naming a schedule (0.16.0): a name field under each picked schedule, for its
+  shifts and, when it's picked alone, the file. The first person's starts as
+  "Work". Chosen over typing in the preview, and over a name for the file only.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

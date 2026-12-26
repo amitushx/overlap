@@ -20,6 +20,8 @@ export interface Person {
   /** In date order, never overlapping. */
   weeks: Week[]
   shots: Shot[]
+  /** What their shifts are called in a calendar, when the user chose a name. */
+  calendarName?: string
 }
 
 export interface State {

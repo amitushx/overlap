@@ -2,6 +2,7 @@
 // Tests the build in dist/, or a live site: `smoke.mjs https://example.com/overlap/`.
 // Uses Chrome, or CHROME_PATH for another Chromium-based browser. With --safari it is Safari's engine, as an iPhone.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
 const DAY = 86_400_000
@@ -116,7 +117,12 @@ export async function smoke(page, url) {
   const problems = []
   page.on('pageerror', (error) => problems.push(`Error on the page: ${error.message}`))
   page.on('console', (message) => message.type() === 'error' && problems.push(`Console: ${message.text()}`))
-  page.on('requestfailed', (request) => problems.push(`Failed to load: ${request.url()}`))
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText
+    // Chrome fetches the tab's icon in the background, and drops it when the page is reloaded first.
+    if (reason === 'net::ERR_ABORTED' && request.resourceType() === 'other' && request.url().endsWith('/icon.svg')) return
+    problems.push(`Failed to load: ${request.url()} (${reason})`)
+  })
   page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} for ${r.url()}`))
   page.on('request', (request) => {
     const { protocol, origin } = new URL(request.url())
@@ -208,6 +214,54 @@ export async function smoke(page, url) {
   await page.setViewportSize({ width: 1280, height: 800 })
   assert.equal(await beside(), true)
   await page.setViewportSize(phone)
+
+  // The best time is picked for the calendar, and schedules can join it in one file.
+  const ticked = () => page.locator('.check[aria-checked="true"] strong').allTextContents()
+  let fileNamed = ''
+  const calendarFile = async () => {
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="getfile"]')])
+    fileNamed = file.suggestedFilename()
+    const text = await readFile(await file.path(), 'utf8')
+    return [...text.matchAll(/^SUMMARY:(.*)\r\nTRANSP:(.*)\r$/gm)].map(([, title, blocks]) => `${title}, ${blocks}`)
+  }
+  await page.click('.best [data-act="export"]')
+  assert.deepEqual(await ticked(), ['Sunday evening'])
+  assert.deepEqual(await calendarFile(), ['Free: Maya and Rob, TRANSPARENT'], 'best time in a calendar file')
+  assert.match(fileNamed, /^overlap-\d{4}-\d\d-\d\d\.ics$/)
+  assert.match(await page.textContent('#sheet [role="status"]'), /^Your calendar file is ready/)
+  await page.click('.check:has(.p0)')
+  assert.equal(await page.textContent('#sheet [role="status"]'), '')
+  await page.click('.check:has(.p1)')
+  const events = await calendarFile()
+  assert.equal(events.filter((e) => e === 'Work, OPAQUE').length, 2, 'own shifts')
+  assert.equal(events.filter((e) => e === 'Rob: work, TRANSPARENT').length, 7, 'another person’s shifts')
+  assert.equal(events.length, 10)
+  // A schedule on its own names the file. The name is typed over, and kept for next time.
+  for (const box of await page.locator('.check[aria-checked="true"]').elementHandles()) await box.click()
+  await page.click('.check:has(.p0)')
+  const named = page.locator('[data-calendar="0"]')
+  assert.equal(await named.inputValue(), 'Work')
+  assert.equal(await page.textContent('.filename bdi'), 'Work.ics')
+  await named.fill('Night shifts')
+  assert.equal(await page.textContent('.titles [data-named="0"]'), 'Night shifts')
+  assert.equal(await page.textContent('.filename bdi'), 'Night shifts.ics')
+  assert.deepEqual([...new Set(await calendarFile())], ['Night shifts, OPAQUE'])
+  // Some browsers save a space as an underscore.
+  assert.match(fileNamed, /^Night[ _]shifts\.ics$/)
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+  await page.reload()
+  await page.click('.best [data-act="export"]')
+  await page.click('.check:has(.p0)')
+  assert.equal(await named.inputValue(), 'Night shifts', 'the name is kept')
+  await named.fill('')
+  await named.press('Enter')
+  assert.equal(await named.inputValue(), 'Work', 'an empty name is the usual one')
+  for (const box of await page.locator('.check[aria-checked="true"]').elementHandles()) await box.click()
+  assert.equal(await page.locator('[data-act="getfile"]:disabled').count(), 1)
+  assert.equal(await page.locator('.titles li:not(.off)').count(), 0)
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
 
   // Hebrew runs from the right, fits the screen and is remembered.
   await page.click('[data-act="language"]')
