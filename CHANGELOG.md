@@ -2,6 +2,12 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.17.4 - 2026-12-26
+
+### For developers
+
+- The page test waits for the dot of "What's new" to go, instead of looking a moment too early.
+
 ## 0.17.3 - 2026-12-26
 
 ### For developers
