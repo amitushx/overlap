@@ -2,6 +2,12 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.17.2 - 2026-12-26
+
+### For developers
+
+- A form for reporting bugs, which asks people not to attach real schedules.
+
 ## 0.17.1 - 2026-12-26
 
 ### For developers
