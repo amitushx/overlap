@@ -5,6 +5,7 @@ import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from './parse.ts'
 import { redrawCard, redrawDay, redrawMain, redrawNames, redrawNote, unfold } from './motion.ts'
+import { fileName, weekOf, writeCalendar, type Entry } from './export.ts'
 import { keepOffline, readerKept } from './offline.ts'
 import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
@@ -60,6 +61,15 @@ interface Rota {
   message: string
 }
 
+/** The window that adds free times and schedules to a calendar. */
+interface Export {
+  page: Day
+  /** Free times by `timeKey`, and people by `personKey`. */
+  picked: Set<string>
+  /** The file was made, and nothing was picked or unpicked since. */
+  ready: boolean
+}
+
 const app = document.querySelector<HTMLElement>('#app')!
 const sheet = document.querySelector<HTMLDialogElement>('#sheet')!
 const question = document.querySelector<HTMLDialogElement>('#question')!
@@ -73,6 +83,7 @@ let t = texts[language]
 let draft: Draft | null = null
 /** While it is open, `draft` is the member being checked, if any. */
 let rota: Rota | null = null
+let exporting: Export | null = null
 /** Names come before schedules, so a new visitor starts here. */
 let setup: Setup | null = isBlank() ? openSetup() : null
 /** Days opened in the week view to show each person. */
@@ -115,6 +126,8 @@ function counted(shifts: Shift[]): string {
   const work = shifts.length - events
   return [work || !events ? t.shifts(work) : '', events ? t.events(events) : ''].filter(Boolean).join(', ')
 }
+const calendarIcon = outline('M12.5 21H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5M16 3v4M8 3v4M4 11h16M16 19h6M19 16v6')
+const tickIcon = outline('M5 12l5 5L20 7')
 const crossIcon = outline('M18 6L6 18M6 6l12 12')
 
 const sourceIcons = {
@@ -194,7 +207,7 @@ function mainScreen(): string {
   const { starts, index } = pages()
   const page = starts[index]
   const ready = page !== undefined && state.people.every((p) => p.weeks.length)
-  const { answer, week } = ready ? results(page) : { answer: intro(), week: '' }
+  const { answer, week } = ready ? results(page) : { answer: intro() + (page === undefined ? '' : exportButton(page)), week: '' }
   return `
     ${header()}
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ''}
@@ -279,14 +292,18 @@ const NEAR_MISSES = 3
 /** Whether part of a stretch is within the hours the app looks at. */
 const isShown = ([start, end]: Span) => start < DAY_END && end > DAY_START
 
+function searchOptions() {
+  const clockNow = new Date()
+  return { minLength: state.minLength, buffer: state.buffer, now: { day: today(), minute: clockNow.getHours() * 60 + clockNow.getMinutes() } }
+}
+
 /** The best times, and the week they come from. A wide window shows them side by side. */
 function results(page: Day): { answer: string; week: string } {
   const all = everyone()
   const days = sharedDays(all, page)
-  if (days.length === 0) return { answer: nothingShared(page), week: '' }
-  const clockNow = new Date()
-  const now = { day: today(), minute: clockNow.getHours() * 60 + clockNow.getMinutes() }
-  const options = { minLength: state.minLength, buffer: state.buffer, now }
+  if (days.length === 0) return { answer: nothingShared(page) + exportButton(page), week: '' }
+  const options = searchOptions()
+  const { now } = options
   const [best, ...others] = rankWindows(all, page, options)
   const near = nearMisses(all, page, options).slice(0, NEAR_MISSES)
   let hero: string
@@ -295,6 +312,7 @@ function results(page: Day): { answer: string; week: string } {
       <p>${t.bestTime(all.length)}</p>
       <h1>${longDay(best.day)} ${t.parts[describeWindow(best)]}</h1>
       <p class="when">${shortDate(best.day)}, ${timeRange([best.start, best.end])}</p>
+      ${exportButton(page)}
     </section>`
   } else if (days.at(-1)! < now.day) {
     hero = `<section class="hero"><h1>${t.weekOver}</h1><p>${pages().starts.at(-1)! > page ? t.seeNext : t.planNext}</p></section>`
@@ -305,7 +323,7 @@ function results(page: Day): { answer: string; week: string } {
   } else {
     hero = `<section class="hero"><h1>${t.noTime}</h1><p>${t.noTimeText}</p></section>`
   }
-  const answer = `${hero}
+  const answer = `${hero}${best ? '' : exportButton(page)}
     ${others.length ? `<section><h2>${t.alsoPossible}</h2><ul class="options">${others.map(option).join('')}</ul></section>` : ''}
     ${near.length ? `<section><h2>${t.almostEveryone}</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}`
   const week = `${weekView(all, days)}
@@ -370,6 +388,167 @@ function weekView(all: Week[][], days: Day[]): string {
     ${pair ? '' : `<p class="hint">${t.tapDay}</p>`}
     <p class="legend">${legend}${days.some((day) => all.some((weeks) => hiddenSpans(weeks, day).some(isShown))) ? key('hidden', t.notInScreenshot) : ''}</p>
     <ul>${rows.join('')}</ul><div class="ticks" aria-hidden="true">${ticks.join('')}</div></section>`
+}
+
+// ---- Adding to a calendar ----
+
+/** Without the start, which moves on while the time is passing. */
+const timeKey = (w: Window) => `${w.day}-${w.end}`
+const personKey = (who: Who) => `p${who}`
+
+/** What the week starting on `page` has to add: times for everyone, best first, and each person's hours. */
+const exportable = (page: Day) => ({
+  times: state.people.every((p) => p.weeks.length) ? rankWindows(everyone(), page, searchOptions()) : [],
+  people: everyone().map((weeks) => weekOf(weeks, page)),
+})
+
+function exportButton(page: Day): string {
+  const { times, people } = exportable(page)
+  if (!times.length && !people.some((p) => p.shifts.length)) return ''
+  return `<button class="withicon${times.length ? '' : ' quiet'}" data-act="export" data-day="${page}">${calendarIcon}${t.toCalendar}</button>`
+}
+
+/** Calendars hold plain text, so names aren't escaped here. */
+const freeTitle = () => t.freeEvent(state.people.map((_, who) => nameOf(who)))
+/** The user's own events don't need their name. */
+const exportOwner = (who: Who) => (who === 0 ? null : nameOf(who))
+const calendarName = (who: Who) => state.people[who]!.calendarName || t.workEvent(exportOwner(who))
+const shiftTitle = (who: Who, shift: Shift) => (shift.event ? t.busyEvent(exportOwner(who)) : calendarName(who))
+
+/** The first person is taken as the one using the app: only their own hours block the calendar. */
+function exportEntries({ page, picked }: Export): Entry[] {
+  const { times, people } = exportable(page)
+  return [
+    ...times.filter((w) => picked.has(timeKey(w))).map(({ day, start, end }) => ({ day, start, end, title: freeTitle(), of: 'free', busy: false })),
+    ...people.flatMap(({ shifts }, who) =>
+      picked.has(personKey(who)) ? shifts.map((s) => ({ day: s.day, start: s.start, end: s.end, title: shiftTitle(who, s), of: `p-${nameOf(who)}`, busy: who === 0 })) : []),
+  ]
+}
+
+/** A schedule on its own gives its name to the file. */
+function exportFile(e: Export): string {
+  const { times, people } = exportable(e.page)
+  const picked = people.flatMap(({ shifts }, who) => (e.picked.has(personKey(who)) ? [{ shifts, who }] : []))
+  const [only] = picked
+  const alone = picked.length === 1 && !times.some((w) => e.picked.has(timeKey(w))) && only!.shifts.some((s) => !s.event)
+  return fileName(alone ? calendarName(only!.who) : '', e.page)
+}
+
+/** An empty name, or the usual one, goes back to following the language. */
+function setCalendarName(who: Who, typed: string): void {
+  const person = state.people[who]!
+  const name = typed.trim()
+  if (name && name !== t.workEvent(exportOwner(who))) person.calendarName = name
+  else delete person.calendarName
+}
+
+function openExport(page: Day): void {
+  draft = null
+  rota = null
+  const [best] = exportable(page).times
+  exporting = { page, picked: new Set(best ? [timeKey(best)] : []), ready: false }
+  renderExport(exporting)
+  if (!sheet.open) sheet.showModal()
+  sheet.scrollTop = 0
+}
+
+function renderExport(e: Export): void {
+  const { times, people } = exportable(e.page)
+  const check = (key: string, title: string, text: string, side = '', off = false) =>
+    `<button class="check" role="checkbox" aria-checked="${e.picked.has(key)}" data-act="tick" data-key="${key}"${off ? ' disabled' : ''}>
+      <i class="box">${tickIcon}</i><span><strong>${title}</strong><small>${text}</small></span>${side}</button>`
+  const time = (w: Window, i: number) => check(
+    timeKey(w),
+    `${longDay(w.day)} ${t.parts[describeWindow(w)]}`,
+    `${shortDate(w.day)}${i ? '' : ` <em>${t.best}</em>`}`,
+    `<span class="side">${timeRange([w.start, w.end])}<small>${t.duration(w.end - w.start)}</small></span>`,
+  )
+  const person = ({ shifts, unread, hidden }: ReturnType<typeof weekOf>, who: Who) => `<div class="group">${check(
+    personKey(who),
+    `<i class="swatch p${who}"></i>${nameTag(who)}`,
+    [
+      shifts.length || dayRange(e.page, WEEK_DAYS).some((day) => isKnown(state.people[who]!.weeks, day)) ? counted(shifts) : t.nothingYet,
+      unread.length ? t.hoursMissingOn(unread.map(longDay)) : '',
+      hidden ? t.someHidden : '',
+    ].filter(Boolean).join('. '),
+    '',
+    !shifts.length,
+  )}${shifts.some((s) => !s.event) ? `<div class="naming"><div><label><small>${t.calendarName}</small>
+      <input data-calendar="${who}" value="${esc(calendarName(who))}" placeholder="${esc(t.workEvent(exportOwner(who)))}" aria-label="${t.calendarNameOf(esc(nameOf(who)))}" dir="auto" autocomplete="off" maxlength="60"></label></div></div>` : ''}</div>`
+  // Every name an event may get. Those not picked are out of sight.
+  const chip = (kind: string, title: string, named = '') => `<li class="${kind}" data-of="${kind}"${named}><bdi>${esc(title)}</bdi></li>`
+  const chips = [
+    ...(times.length ? [chip('both', freeTitle())] : []),
+    ...people.flatMap(({ shifts }, who) => [
+      ...(shifts.some((s) => !s.event) ? [chip(personKey(who), calendarName(who), ` data-named="${who}"`)] : []),
+      ...(shifts.some((s) => s.event) ? [chip(personKey(who), t.busyEvent(exportOwner(who)))] : []),
+    ]),
+  ]
+  sheet.innerHTML = `<div class="sheet">
+    <div class="bar"><h2 id="sheet-title">${t.toCalendar}</h2><button class="quiet" data-act="close"></button></div>
+    <p class="hint">${weekLabel(e.page)}</p>
+    ${times.length ? `<section><h3>${t.freeTogether(people.length === 2)}</h3><div class="checks">${times.map(time).join('')}</div></section>` : ''}
+    <section><h3>${t.schedules}</h3><div class="checks">${people.map(person).join('')}</div></section>
+    <section class="titles"><small>${t.inCalendar}</small><ul>${chips.join('')}</ul></section>
+    <button class="primary save" data-act="getfile"></button>
+    <div role="status"></div>
+    <p class="hint filename">${t.file} <bdi dir="ltr"></bdi></p>
+    <p class="privacy">${t.fileNote}</p>
+  </div>`
+  updateExport(e)
+}
+
+/** Leaves the same text alone: Safari drops a click when the button's text is replaced under it, as leaving the name field would. */
+function setText(element: Element, text: string): void {
+  if (element.textContent !== text) element.textContent = text
+}
+
+/** Only what a tick changes, so that it can move. */
+function updateExport(e: Export): void {
+  const entries = exportEntries(e)
+  const free = exportable(e.page).times.some((w) => e.picked.has(timeKey(w)))
+  for (const box of sheet.querySelectorAll<HTMLElement>('.check')) box.setAttribute('aria-checked', String(e.picked.has(box.dataset.key!)))
+  for (const chip of sheet.querySelectorAll<HTMLElement>('.titles li')) {
+    const { of, named } = chip.dataset
+    chip.classList.toggle('off', of === 'both' ? !free : !e.picked.has(of!))
+    if (named) chip.firstElementChild!.textContent = calendarName(Number(named))
+  }
+  const file = sheet.querySelector<HTMLElement>('.filename')!
+  file.classList.toggle('off', !entries.length)
+  file.lastElementChild!.textContent = exportFile(e)
+  const button = sheet.querySelector<HTMLButtonElement>('[data-act="getfile"]')!
+  button.disabled = !entries.length
+  setText(button, entries.length ? t.getFile : t.nothingPicked)
+  setText(sheet.querySelector('[data-act="close"]')!, e.ready ? t.done : t.cancel)
+  sheet.querySelector('[role="status"]')!.innerHTML = e.ready ? `<p class="notice added">${t.fileReady}</p>` : ''
+}
+
+function actOnExport(e: Export, button: HTMLElement): void {
+  if (button.dataset.act === 'tick') {
+    const key = button.dataset.key!
+    if (!e.picked.delete(key)) e.picked.add(key)
+    e.ready = false
+    const naming = button.nextElementSibling as HTMLElement | null
+    return naming ? unfold(naming, () => updateExport(e)) : updateExport(e)
+  }
+  if (button.dataset.act !== 'getfile') return
+  const entries = exportEntries(e)
+  // The time may have passed while the window was open.
+  if (!entries.length) return renderExport(e)
+  // Pressing the button doesn't always leave the name field first.
+  notice = saveState()
+  download(exportFile(e), new Blob([writeCalendar(entries)], { type: 'text/calendar;charset=utf-8' }))
+  e.ready = true
+  updateExport(e)
+}
+
+function download(name: string, file: Blob): void {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = name
+  link.click()
+  // Safari still needs the address while it asks whether to download.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
 }
 
 // ---- People ----
@@ -1041,6 +1220,7 @@ function sync(): boolean {
   if (rota) syncRota(rota, before, places)
   else if (draft) syncDraft(draft, before, places)
   else if (sheet.open && places.some((to, who) => to !== who)) sheet.close()
+  else if (sheet.open && exporting) renderExport(exporting)
 
   if (!setup) setup = isBlank() ? { ...openSetup(), message: notice } : null
   else if (untouched) setup = wasBlank && !isBlank() ? null : openSetup()
@@ -1179,6 +1359,8 @@ function act(button: HTMLElement): void {
       if (open) openDays.add(day)
       return unfold(button.nextElementSibling as HTMLElement, () => button.setAttribute('aria-expanded', String(open)))
     }
+    case 'export':
+      return openExport(Number(button.dataset.day))
     case 'people':
       setup = openSetup()
       render()
@@ -1193,6 +1375,7 @@ function act(button: HTMLElement): void {
     case 'deleteall':
       return void deleteEverything()
   }
+  if (exporting) return actOnExport(exporting, button)
   if (rota && !d) return actOnRota(rota, button)
   if (!d) return
   switch (button.dataset.act) {
@@ -1269,7 +1452,7 @@ function saveDraft(d: Draft): void {
   const added = d.weeks.map((w) => ({ ...w, shifts: sortShifts(w.shifts) }))
   const weeks = !d.adding ? added : d.replace ? mergeWeeks(person.weeks, added) : combineWeeks(person.weeks, added)
   const shots = d.adding ? [...person.shots, ...d.shots] : d.shots
-  state.people[d.who] = { name: d.name.trim(), weeks, shots: shots.filter((s) => weeks.some((w) => shotsOf(w).includes(s.id))) }
+  state.people[d.who] = { ...person, name: d.name.trim(), weeks, shots: shots.filter((s) => weeks.some((w) => shotsOf(w).includes(s.id))) }
 }
 
 /** Shows the week that was saved. */
@@ -1313,8 +1496,29 @@ app.addEventListener('change', (event) => {
   field()?.focus({ preventScroll: true })
 })
 
+sheet.addEventListener('input', (event) => {
+  const { dataset, value } = event.target as HTMLInputElement
+  if (!exporting || dataset.calendar === undefined) return
+  setCalendarName(Number(dataset.calendar), value)
+  exporting.ready = false
+  updateExport(exporting)
+})
+
 sheet.addEventListener('change', (event) => {
   const input = event.target as HTMLInputElement
+  if (input.dataset.calendar !== undefined) {
+    const { value } = input
+    // Another tab's changes come first, or saving would undo them. They may close the window.
+    sync()
+    if (!exporting || !sheet.open) return
+    const who = Number(input.dataset.calendar)
+    setCalendarName(who, value)
+    notice = saveState()
+    // An empty name is the usual one.
+    const field = sheet.querySelector<HTMLInputElement>(`[data-calendar="${who}"]`)
+    if (field) field.value = calendarName(who)
+    return updateExport(exporting)
+  }
   if (!draft) return
   if (input.dataset.field === 'week') {
     const day = isoToDay(input.value)
@@ -1357,6 +1561,7 @@ sheet.addEventListener('cancel', (event) => {
 sheet.addEventListener('close', () => {
   draft = null
   rota = null
+  exporting = null
   // Once it has slid away, unless it was opened again.
   setTimeout(() => sheet.open || (sheet.innerHTML = ''), 400)
   refresh()

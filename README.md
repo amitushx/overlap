@@ -31,9 +31,13 @@ Photos taken at an angle and tables without grid lines are not supported.
 - In a group of three or more, it also lists times that suit everyone but one. The week view's colour gets stronger as more people are free; tap a day to see who.
 - A day whose hours couldn't be read is striped and never suggested until you add the hours or mark it free.
 
+## Adding to a calendar
+
+"Add to calendar" makes one .ics file from what you pick for the week on screen: the best time to begin with, other shared times, and anyone's schedule. The first person in the list is taken to be you, so only their shifts show as busy. Everything else is marked as free. Hours that couldn't be read are pointed out and aren't in the file. Your shifts are called "Work" and other people's "Rob: work", and you can type another name for each. It's kept for next time, and names the file when that schedule is the only thing picked. Apple and Outlook calendars open the file; Google Calendar imports it on a computer.
+
 ## Privacy
 
-Screenshots are read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), using an engine and language files served with the app. Calendar files are read in the browser too, and only the hours are kept, not event names. Screenshots and shifts are stored in that browser's `localStorage` and are not sent anywhere. If storage fills up, the oldest screenshots are dropped and the shifts are kept. You can delete one person's schedule, or everything, from the app.
+Screenshots are read in the browser with [Tesseract.js](https://github.com/naptha/tesseract.js), using an engine and language files served with the app. Calendar files are read in the browser too, and only the hours are kept, not event names. Screenshots and shifts are stored in that browser's `localStorage` and are not sent anywhere. If storage fills up, the oldest screenshots are dropped and the shifts are kept. A calendar file you export holds names and hours, and is made on the device. You can delete one person's schedule, or everything, from the app.
 
 A team rota contains other people's names. Keep real screenshots out of this repository; the `private/` folder is ignored by git for local testing.
 
@@ -63,6 +67,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/rota.ts` | Matches the people in the group to the names in a rota |
 | `src/calendar.ts` | Reads busy hours from calendar files |
 | `src/calview.ts` | Reads busy hours from calendar screenshots |
+| `src/export.ts` | Writes free times and schedules as a calendar file |
 | `src/zip.ts` | Opens the .zip Google Calendar exports |
 | `src/overlap.ts` | Finds and ranks shared free time |
 | `src/weeks.ts` | Splits, merges and pages through weeks |
