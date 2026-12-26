@@ -119,8 +119,8 @@ export async function smoke(page, url) {
   page.on('console', (message) => message.type() === 'error' && problems.push(`Console: ${message.text()}`))
   page.on('requestfailed', (request) => {
     const reason = request.failure()?.errorText
-    // Chrome fetches the tab's icon in the background, and drops it when the page is reloaded first.
-    if (reason === 'net::ERR_ABORTED' && request.resourceType() === 'other' && request.url().endsWith('/icon.svg')) return
+    // Chrome drops what is still loading when the page is reloaded. A missing or blocked file has another reason.
+    if (reason === 'net::ERR_ABORTED') return
     problems.push(`Failed to load: ${request.url()} (${reason})`)
   })
   page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} for ${r.url()}`))
@@ -192,6 +192,8 @@ export async function smoke(page, url) {
   const settled = () => page.waitForFunction(() => !document.querySelector('.piece, .rolling, .leaving, .ghost, .popup'))
   await settled()
   const drawnBars = () => page.locator('.week .track i').evaluateAll((bars) => bars.map((bar) => `${bar.className} ${bar.getAttribute('style')}`))
+  /** Sliding back must not change how something is laid out. */
+  const layout = (selector) => page.evaluate((s) => getComputedStyle(document.querySelector(s)).display, selector)
   const bars = await drawnBars()
   await page.reload()
   await page.click('.weeks [data-side="next"]')
@@ -358,6 +360,10 @@ export async function smoke(page, url) {
   assert.equal(await page.locator('#sheet .shift').count(), rows)
   // The calendar moves the week, and the shifts go with it.
   await page.click('#sheet [data-picker="date"]')
+  await page.click('[data-month="1"]')
+  await page.click('[data-month="-1"]')
+  assert.equal(await layout('.month.back'), 'grid', 'an earlier month')
+  await page.focus('.month .first')
   assert.equal(await page.locator('.calendar .in').count(), 7)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
@@ -462,6 +468,7 @@ export async function smoke(page, url) {
   await page.click('#question [value="yes"]')
   assert.equal(await page.textContent('h1'), 'Who’s meeting?')
   assert.equal(await page.evaluate(() => localStorage.length), 0)
+  assert.equal(await layout('form.turn.back'), 'grid', 'the names after deleting everything')
 
   // One rota fills in everyone in the group who is in it.
   await page.fill('[data-row="0"]', 'Robert')
@@ -476,6 +483,7 @@ export async function smoke(page, url) {
   await page.click('[data-act="check"][data-who="1"]')
   await page.locator('#sheet [data-act="remove"]').first().click()
   await page.click('#sheet .save')
+  assert.equal(await layout('.sheet.back'), 'grid', 'back to the rota')
   assert.deepEqual(await page.locator('.result small').allTextContents(), ['9 shifts', '8 shifts'])
   assert.equal((await saved(page, 0)).length, 0)
   // Names already used by someone else can't be picked again.

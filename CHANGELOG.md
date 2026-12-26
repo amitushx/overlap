@@ -2,6 +2,14 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.16.1 - 2026-12-26
+
+- The names screen is no longer squeezed into columns after deleting everything. The same is fixed when going back a month in the date picker, and back to a rota.
+
+### For developers
+
+- The back button's class is now `backlink`. As `back` it also styled everything that slides back.
+
 ## 0.16.0 - 2026-12-26
 
 - Add to a calendar: pick shared free times, your schedule or anyone else's, and get one calendar file. The best time is already picked, and you choose what each schedule is called.
