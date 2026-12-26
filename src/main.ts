@@ -962,7 +962,7 @@ function actOnRota(r: Rota, button: HTMLElement): void {
       renderSheet()
       sheet.scrollTop = 0
       sheet.querySelector('.sheet')?.classList.add('next')
-      return sheet.querySelector<HTMLElement>('.back')?.focus({ preventScroll: true })
+      return sheet.querySelector<HTMLElement>('.backlink')?.focus({ preventScroll: true })
     case 'saverota': {
       const saving = r.members.filter((m) => isIn(m) && hasNews(m))
       saving.forEach(saveDraft)
@@ -1080,7 +1080,7 @@ function renderSheet(): void {
   }
   if (rota) {
     sheet.innerHTML = `<div class="sheet">
-      <button class="quiet back" data-act="back"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${chevrons.back}"/></svg>${t.backToRota}</button>
+      <button class="quiet backlink" data-act="back"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${chevrons.back}"/></svg>${t.backToRota}</button>
       <div class="bar"><h2 id="sheet-title">${scheduleOf(d.who)}</h2></div>
       ${body}
       <button class="primary save" data-act="back">${t.done}</button></div>`
