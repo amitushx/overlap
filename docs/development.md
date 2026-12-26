@@ -21,6 +21,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/reader.ts` | Runs OCR on a screenshot |
 | `src/language.ts` | Tells whether a rota's names are Hebrew or English |
 | `src/parse.ts` | Turns OCR text into shifts |
+| `src/gather.ts` | Joins several screenshots, and tells dropped files apart |
 | `src/rota.ts` | Matches the people in the group to the names in a rota |
 | `src/calendar.ts` | Reads busy hours from calendar files |
 | `src/calview.ts` | Reads busy hours from calendar screenshots |

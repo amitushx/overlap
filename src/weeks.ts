@@ -24,6 +24,14 @@ export const covers = (week: Week, day: Day): boolean => day >= week.weekStart &
 export const middleOf = (week: Week): Day => week.weekStart + Math.floor((week.days - 1) / 2)
 export const dayRange = (start: Day, days: number): Day[] => Array.from({ length: days }, (_, i) => start + i)
 export const daysOf = (week: Week): Day[] => dayRange(week.weekStart, week.days)
+/** The same week on other dates. */
+export const shiftWeek = (week: Week, by: number): Week => ({
+  ...week,
+  weekStart: week.weekStart + by,
+  shifts: week.shifts.map((s) => ({ ...s, day: s.day + by })),
+  unclear: week.unclear.map((day) => day + by),
+  ...(week.hidden && { hidden: week.hidden.map((s) => ({ ...s, day: s.day + by })) }),
+})
 export const sortWeeks = (weeks: Week[]): Week[] => weeks.toSorted((a, b) => a.weekStart - b.weekStart)
 
 /** The part of a week between two days, both included. */

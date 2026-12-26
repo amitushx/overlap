@@ -177,7 +177,7 @@ input, .pick { min-height: 44px; border: 1px solid var(--line); border-radius: 1
 .field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 
 .people { display: grid; gap: 0.75rem; }
-.person { background: var(--card); border-radius: 14px; padding: 1rem; }
+.person { position: relative; background: var(--card); border: 1.5px dashed transparent; border-radius: 14px; padding: calc(1rem - 1.5px); transition: scale var(--move) var(--spring), background-color 0.3s, border-color 0.3s; }
 .person p { color: var(--soft); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
 .person .quiet:first-child { margin-inline-start: -0.5rem; }
@@ -262,8 +262,16 @@ body:has(dialog[open]) { overflow: hidden; }
 .month .last, .month .in:nth-child(7n) { border-start-end-radius: 10px; border-end-end-radius: 10px; }
 .month button:focus-visible { outline-offset: -3px; }
 .month .in:focus-visible { outline-color: var(--on-both); }
-.reading { display: grid; gap: 1rem; padding-block: 2rem; }
-progress { width: 100%; height: 10px; accent-color: var(--action); }
+/* Screenshots being added, with how far each one is. */
+.shots { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.thumb { position: relative; width: 58px; height: 76px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1.5px var(--line); }
+.thumb img { width: 100%; height: 100%; border-radius: 10px; object-fit: cover; object-position: top; display: block; transition: opacity 0.3s; }
+.thumb:is(.waiting, .reading) img { opacity: 0.35; }
+.thumb progress { position: absolute; inset-inline: 7px; bottom: 8px; width: calc(100% - 14px); height: 8px; accent-color: var(--action); }
+.mark { position: absolute; inset-block-end: -6px; inset-inline-end: -6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--action); color: var(--on-both); box-shadow: 0 0 0 2px var(--page); }
+.mark .icon { width: 14px; height: 14px; stroke-width: 3; }
+.mark.bad { background: var(--warn); color: var(--warn-ink); }
+.thumb.plus { display: grid; place-items: center; padding: 0; background: none; box-shadow: none; border: 1.5px dashed var(--soft); color: var(--action); transition: scale var(--move) var(--spring), background-color 0.3s, border-color 0.3s; }
 .names { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
 .names legend { font-weight: 600; padding: 0; }
 .names p { width: 100%; color: var(--soft); }
@@ -276,9 +284,24 @@ progress { width: 100%; height: 10px; accent-color: var(--action); }
 .source span { display: grid; }
 .source strong { font-weight: 600; }
 .source small { font-weight: 400; }
-.source:disabled { background: transparent; border-color: var(--line); color: var(--soft); cursor: default; }
-.source:disabled .icon { color: inherit; }
-.source:disabled small { justify-self: start; margin-top: 0.3rem; padding: 0.1rem 0.5rem; border-radius: 6px; background: var(--warn); color: var(--warn-ink); }
+/* Where screenshots are chosen, dropped or pasted. */
+.drop { padding: 0.9rem 1rem; border: 1.5px dashed transparent; border-radius: 14px; background: var(--card); transition: scale var(--move) var(--spring), background-color 0.3s, border-color 0.3s; }
+.drop .what { display: grid; grid-template-columns: auto 1fr; gap: 0.9rem; align-items: center; }
+.drop .what .icon { width: 1.6rem; height: 1.6rem; color: var(--action); }
+.drop .what span { display: grid; }
+.drop .choice { background: var(--page); }
+.drop .hint { display: none; margin-top: 0.5rem; }
+/* Touch has nothing to drag. */
+@media (hover: hover) and (pointer: fine) { .drop:not(.off) { border-color: var(--line); } .drop:not(.off) .hint { display: block; } }
+.drop.off { background: transparent; border-color: var(--line); color: var(--soft); }
+.drop.off .what .icon { color: inherit; }
+.drop.off small { justify-self: start; margin-top: 0.3rem; padding: 0.1rem 0.5rem; border-radius: 6px; background: var(--warn); color: var(--warn-ink); }
+.drop button:disabled { background: var(--line); color: var(--soft); cursor: default; }
+/* A file held over the page: every card says whose it is, and the one under it lights up. */
+.dragging:not(:has(dialog[open])) .person { border-color: var(--soft); }
+.dragging:not(:has(dialog[open])) .person > :not(h2) { visibility: hidden; }
+.dragging:not(:has(dialog[open])) .person::after { content: attr(data-hint); position: absolute; inset-block-start: 2.6rem; inset-inline: 1rem; color: var(--soft); }
+.dragging :is(.person.over, .over .drop:not(.off), .over .plus) { border-color: var(--both); background: color-mix(in oklab, var(--both) 12%, var(--card)); scale: 1.02; }
 .help summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--action); font-weight: 500; }
 .help ul { display: grid; gap: 0.5rem; }
 .help strong { font-weight: 500; }

@@ -104,5 +104,9 @@ and `docs/development.md` which file does what.
 - Releases (0.17.3): after a merge is live and tested, every version gets a tag, and
   a release is made only when people would notice a change. Chosen over tags only,
   and over doing it by hand. Notes come from `CHANGELOG.md`.
+- Several screenshots (0.18.0): in the add window, for one person, and dropping on a
+  card opens it. Chosen over reading in the card itself, and over one pile for
+  everyone. Names come from a rota as before, so one with several of the group still
+  opens the list. Pasting works in the window, not on the main page.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

@@ -2,6 +2,17 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.18.0 - 2026-12-27
+
+- Add several screenshots at once. They become one schedule to check, and hours that are in more than one are counted once.
+- Paste a screenshot, or drop it in the window or on someone's card.
+- One screenshot that can't be read no longer stops the others.
+
+### For developers
+
+- `src/gather.ts` holds the rules for joining screenshots and telling files apart. They join the way saving does, with `combineWeeks`.
+- A rota can come from several screenshots, and changing the dates of one moves only that one.
+
 ## 0.17.4 - 2026-12-26
 
 ### For developers
