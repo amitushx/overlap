@@ -1,8 +1,8 @@
 # Overlap
 
 A static phone-first web app that finds when two to six people are all free, from
-screenshots of their work schedules. The README covers how it works and
-which file does what.
+screenshots of their work schedules. `docs/how-it-works.md` covers how it works,
+and `docs/development.md` which file does what.
 
 # Working here
 
@@ -98,5 +98,8 @@ which file does what.
 - Version and What's new (0.17.0): at the bottom, with a dot until What's new is
   opened. Chosen over no dot, and over a version pill beside the name. No dot for
   new visitors, or for versions with only developers' notes.
+- README (0.17.1): a banner with an English and a Hebrew phone, then short
+  sections. Chosen over a picture for each step, and over a list beside one phone.
+  Details go in `docs/`. Run `npm run banner` when the design changes.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

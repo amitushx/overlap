@@ -1,7 +1,7 @@
 {
   "name": "overlap",
   "private": true,
-  "version": "0.17.0",
+  "version": "0.17.1",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
     "prebuild": "npm run ocr && npm run icon",
     "lint": "oxlint --deny-warnings",
     "check:version": "node scripts/check-version.mjs",
+    "banner": "node scripts/banner.mjs",
     "smoke": "node scripts/smoke.mjs",
     "check": "npm run check:version && npm run lint && npm test && npm run build"
   },

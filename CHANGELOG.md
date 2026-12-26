@@ -2,6 +2,13 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.17.1 - 2026-12-26
+
+### For developers
+
+- The README is short, with a banner. The details moved to `docs/how-it-works.md` and `docs/development.md`.
+- `npm run banner` draws the banner from the built app, with made-up people.
+
 ## 0.17.0 - 2026-12-26
 
 - The version is at the bottom of the page, beside "What's new", which lists what changed in each one. A dot shows when there's something you haven't seen.
