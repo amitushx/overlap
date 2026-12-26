@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectGrid } from '../src/grid.ts'
-import { busySpans, describeWindow, freeCounts, nearMisses, rankWindows } from '../src/overlap.ts'
+import { busySpans, describeWindow, freeCounts, nearMisses, rankWindows, suits, type Liking, type Options } from '../src/overlap.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from '../src/parse.ts'
 import { clear, emptyPerson, emptyState, load, save, upgrade, type OldPerson, type State } from '../src/store.ts'
 import { clock, dayToIso, toDay } from '../src/schedule.ts'
@@ -137,7 +137,7 @@ describe('several weeks', () => {
   it('counts a night shift from the week before', () => {
     const late = { ...block(0), shifts: [{ day: sunday + 6, start: 1200, end: 1620 }] }
     const both = [late, block(7)]
-    expect(rankWindows([both, both], sunday + 7, { minLength: 60, buffer: 30 }).at(-1)).toMatchObject({ day: sunday + 7, start: 11 * 60 })
+    expect(rankWindows([both, both], sunday + 7, { minLength: 60, buffer: 30, liking: 'evening' }).at(-1)).toMatchObject({ day: sunday + 7, start: 11 * 60 })
   })
 })
 
@@ -196,6 +196,12 @@ describe('saving', () => {
     save(s)
     expect(load()).toEqual(s)
   })
+  it('keeps evenings first for anyone who has not chosen', () => {
+    stub(1e6)
+    const { liking: _, ...older } = emptyState()
+    localStorage.setItem('overlap:v1', JSON.stringify(older))
+    expect(load().liking).toBe('evening')
+  })
   it('deletes everything', () => {
     stub(1e6)
     save(state())
@@ -220,7 +226,7 @@ describe('names', () => {
 })
 
 describe('ranking', () => {
-  const options = { minLength: 120, buffer: 30 }
+  const options: Options = { minLength: 120, buffer: 30, liking: 'evening' }
   const week = (...shifts: [number, number, number][]) => ({
     weekStart: sunday,
     days: 7,
@@ -231,6 +237,35 @@ describe('ranking', () => {
     const everyOther = [2, 3, 4, 5, 6].map((d) => [d, 0, 24] as [number, number, number])
     const best = rankWindows([[week([0, 18, 24], ...everyOther)], [week([1, 9, 17], ...everyOther)]], sunday, options)
     expect(best.map((w) => [w.day - sunday, w.start / 60, w.end / 60])).toEqual([[1, 17.5, 23.5], [0, 9, 17.5]])
+  })
+  describe('by the hours people like', () => {
+    // Free: all of Sunday but 11:00 to 21:30, Monday 09:00 to 16:30, Tuesday 12:00 to 17:30, Wednesday from 17:30.
+    const off = [4, 5, 6].map((d) => [d, 0, 24] as [number, number, number])
+    const one = [week([0, 11.5, 21], [1, 17, 24], [2, 0, 11.5], [2, 18, 24], [3, 0, 17], ...off)]
+    const order = (liking: Liking, minLength = 120) => rankWindows([one, one], sunday, { ...options, minLength, liking }).map((w) => w.day - sunday)
+    it('puts them first and keeps the others', () => {
+      expect(order('any')).toEqual([1, 3, 2, 0, 0])
+      expect(order('morning')).toEqual([1, 0, 3, 2, 0])
+      expect(order('afternoon')).toEqual([2, 1, 3, 0, 0])
+      expect(order('evening')).toEqual([3, 0, 1, 2, 0])
+    })
+    it('takes a real morning over a long day that starts late', () => {
+      const long = [week([0, 0, 10], [1, 11.5, 24], [2, 0, 24], [3, 0, 24], ...off)]
+      const [best] = rankWindows([long, long], sunday, { ...options, liking: 'morning' })
+      expect([best!.day - sunday, best!.end / 60]).toEqual([1, 11])
+    })
+    it('knows when a time has too little of them', () => {
+      const time = (from: number, to: number) => ({ start: from * 60, end: to * 60 })
+      const fits = (from: number, to: number, liking: Liking, minLength = 120) => suits(time(from, to), { liking, minLength })
+      expect([fits(9, 16.5, 'morning'), fits(10.5, 16, 'morning'), fits(10.5, 16, 'morning', 60)]).toEqual([true, false, true])
+      expect([fits(9, 12, 'morning', 240), fits(22, 24, 'evening'), fits(13, 15, 'any')]).toEqual([true, true, true])
+    })
+    it('names a long time by the part people asked for', () => {
+      const long = { start: 9 * 60, end: 16.5 * 60 }
+      const names = (['any', 'morning', 'afternoon', 'evening'] as const).map((liking) => describeWindow(long, liking))
+      expect(names).toEqual(['daytime', 'morning', 'afternoon', 'daytime'])
+      expect(describeWindow({ start: 9 * 60, end: 24 * 60 }, 'morning')).toBe('all day')
+    })
   })
   it('leaves out times that have passed', () => {
     const now = { day: sunday + 6, minute: 14 * 60 + 5 }
@@ -285,7 +320,7 @@ describe('ranking', () => {
     })
   })
   it('names windows the way people do', () => {
-    const name = (s: number, e: number) => describeWindow({ start: s * 60, end: e * 60 })
+    const name = (s: number, e: number) => describeWindow({ start: s * 60, end: e * 60 }, 'evening')
     expect([name(9, 24), name(17.5, 24), name(22, 24), name(9, 17), name(14, 18)]).toEqual(['all day', 'evening', 'late evening', 'daytime', 'afternoon'])
   })
 })

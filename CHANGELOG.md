@@ -2,6 +2,15 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.19.0 - 2026-12-27
+
+- Choose when you like to meet, right above the best time: any time, mornings, afternoons or evenings. Those hours come first, and the others are still listed.
+- When nobody shares the hours you chose, Overlap says so and shows the best of the rest.
+
+### For developers
+
+- `liking` in the saved state is evening for everyone who hasn't chosen, which ranks times as before.
+
 ## 0.18.0 - 2026-12-27
 
 - Add several screenshots at once. They become one schedule to check, and hours that are in more than one are counted once.

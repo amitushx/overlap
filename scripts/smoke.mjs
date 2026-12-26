@@ -297,8 +297,8 @@ export async function smoke(page, url) {
 
   // A wide window shows the week beside the answer, and a phone shows it below.
   const beside = () => page.evaluate(() => {
-    const [best, week] = ['.best', '.week'].map((selector) => document.querySelector(selector).getBoundingClientRect())
-    return week.left > best.right && Math.abs(week.top - best.top) < 20
+    const [answer, week] = ['.likings', '.week'].map((selector) => document.querySelector(selector).getBoundingClientRect())
+    return week.left > answer.right && Math.abs(week.top - answer.top) < 20
   })
   assert.equal(await beside(), false)
   const phone = page.viewportSize() ?? { width: 390, height: 844 }
@@ -465,6 +465,30 @@ export async function smoke(page, url) {
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('overlap:v1')).minLength), 240)
   assert.equal(await page.textContent('#minLength-value'), '4 h')
   assert.equal(await page.locator('#sheet .sheet').count(), 0, 'a closed schedule is cleared')
+
+  // The hours people like to meet in come first, and stay chosen.
+  await page.click('[data-setting="minLength"] + button')
+  await page.click('.popup [data-value="120"]')
+  await settled()
+  const likes = () => page.textContent('.likings [aria-pressed="true"]')
+  assert.equal(await likes(), 'Evening')
+  const evening = await page.textContent('.best')
+  const times = () => page.locator('.best .when, .options span').allTextContents().then((all) => all.map((text) => text.replace(/^.*, /, '')).sort())
+  const possible = await times()
+  await page.click('[data-liking="morning"]')
+  assert.equal(await page.evaluate(() => document.activeElement.matches(':focus-visible')), false, 'no ring after a tap')
+  await settled()
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('overlap:v1')).liking), 'morning')
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.liking), 'morning', 'the choice keeps the focus')
+  assert.notEqual(await page.textContent('.best'), evening)
+  assert.deepEqual(await times(), possible, 'nothing is left out')
+  await page.reload()
+  assert.equal(await likes(), 'Morning')
+  await page.click('[data-liking="any"]')
+  assert.equal(await page.locator('.track .liked:not(.leaving)').count(), 0)
+  await page.click('[data-liking="evening"]')
+  await settled()
+  assert.equal(await page.textContent('.best'), evening)
 
   // Another tab's changes show up here, and saving here keeps them.
   const other = await page.context().newPage()

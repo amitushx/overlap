@@ -1,7 +1,7 @@
 import '@fontsource-variable/fredoka'
 import './style.css'
 import { version } from '../package.json'
-import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans, isUnclear, nearMisses, rankWindows, takenSpans, type NearMiss, type Span, type Window } from './overlap.ts'
+import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans, isUnclear, LIKED, nearMisses, rankWindows, suits, takenSpans, type Liking, type NearMiss, type Span, type Window } from './overlap.ts'
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, tableNames } from './parse.ts'
@@ -337,7 +337,7 @@ const isShown = ([start, end]: Span) => start < DAY_END && end > DAY_START
 
 function searchOptions() {
   const clockNow = new Date()
-  return { minLength: state.minLength, buffer: state.buffer, now: { day: today(), minute: clockNow.getHours() * 60 + clockNow.getMinutes() } }
+  return { minLength: state.minLength, buffer: state.buffer, liking: state.liking, now: { day: today(), minute: clockNow.getHours() * 60 + clockNow.getMinutes() } }
 }
 
 /** The best times, and the week they come from. A wide window shows them side by side. */
@@ -353,10 +353,10 @@ function results(page: Day): { answer: string; week: string } {
   if (best) {
     hero = `<section class="hero best">
       <p>${t.bestTime(all.length)}</p>
-      <h1>${longDay(best.day)} ${t.parts[describeWindow(best)]}</h1>
+      <h1>${longDay(best.day)} ${t.parts[describeWindow(best, state.liking)]}</h1>
       <p class="when">${shortDate(best.day)}, ${timeRange([best.start, best.end])}</p>
       ${exportButton(page)}
-    </section>`
+    </section>${state.liking === 'any' || [best, ...others].some((w) => suits(w, options)) ? '' : `<p class="hint">${t.noneLiked[state.liking]}</p>`}`
   } else if (days.at(-1)! < now.day) {
     hero = `<section class="hero"><h1>${t.weekOver}</h1><p>${pages().starts.at(-1)! > page ? t.seeNext : t.planNext}</p></section>`
   } else if (days.some((day) => day >= now.day && all.some((weeks) => isUnclear(weeks, day) || hiddenSpans(weeks, day).some(isShown)))) {
@@ -366,7 +366,7 @@ function results(page: Day): { answer: string; week: string } {
   } else {
     hero = `<section class="hero"><h1>${t.noTime}</h1><p>${t.noTimeText}</p></section>`
   }
-  const answer = `${hero}${best ? '' : exportButton(page)}
+  const answer = `${best || near.length ? likings() : ''}${hero}${best ? '' : exportButton(page)}
     ${others.length ? `<section><h2>${t.alsoPossible}</h2><ul class="options">${others.map(option).join('')}</ul></section>` : ''}
     ${near.length ? `<section><h2>${t.almostEveryone}</h2><ul class="options">${near.map(nearOption).join('')}</ul></section>` : ''}`
   const week = `${weekView(all, days)}
@@ -377,12 +377,21 @@ function results(page: Day): { answer: string; week: string } {
   return { answer, week }
 }
 
+const LIKINGS: Liking[] = ['any', 'morning', 'afternoon', 'evening']
+
+/** When to meet, right over the answer it changes. */
+function likings(): string {
+  const place = (LIKINGS.indexOf(state.liking) / LIKINGS.length) * 100
+  return `<div class="likings" role="group" aria-label="${t.whenToMeet}"><span><i style="inset-inline-start:${place}%"></i></span>
+    ${LIKINGS.map((liking) => `<button data-act="liking" data-liking="${liking}" aria-pressed="${liking === state.liking}">${t.likings[liking]}</button>`).join('')}</div>`
+}
+
 const optionRow = (title: string, w: Window) => `<li>
   <strong>${title}</strong>
   <span>${timeRange([w.start, w.end])}</span>
   <small>${shortDate(w.day)}</small><small>${t.duration(w.end - w.start)}</small>
 </li>`
-const option = (w: Window) => optionRow(`${longDay(w.day)} ${t.parts[describeWindow(w)]}`, w)
+const option = (w: Window) => optionRow(`${longDay(w.day)} ${t.parts[describeWindow(w, state.liking)]}`, w)
 const nearOption = (w: NearMiss) => optionRow(t.without(longDay(w.day), nameTag(w.without)), w)
 
 const select = (key: string, label: string, values: number[], current: number) => listField(key, label, values.map((v) => [v, v ? t.duration(v) : t.none]), current)
@@ -395,6 +404,7 @@ function weekView(all: Week[][], days: Day[]): string {
     const [start, end] = [Math.max(from, DAY_START), Math.min(to, DAY_END)]
     return `<i class="${kind}" style="inset-inline-start:${((start - DAY_START) / range) * 100}%;inset-inline-end:${((DAY_END - end) / range) * 100}%"></i>`
   }
+  const liked = state.liking === 'any' ? '' : bar('liked')(LIKED[state.liking])
   const lane = (who: Who, day: Day, taken: Span[]) =>
     hiddenSpans(all[who]!, day).filter(isShown).map(bar(`p${who} hidden`)).join('') + freeSpans(taken).map(bar(`p${who}`)).join('')
   const spoken = (spans: Span[]) => spans.map(timeRange).join(', ') || t.noTimes
@@ -411,12 +421,12 @@ function weekView(all: Week[][], days: Day[]): string {
     if (pair) {
       return `<li class="row">${label}
         <span class="track lanes" data-track="${weekday(day)}" role="img" aria-label="${t.bothFree(spoken(shared))}">
-          ${busy.map((own, who) => lane(who, day, own)).join('')}${shared.map(bar('both')).join('')}
+          ${busy.map((own, who) => lane(who, day, own)).join('')}${shared.map(bar('both')).join('')}${liked}
         </span></li>`
     }
     return `<li><button class="row" data-act="day" data-day="${day}" aria-expanded="${openDays.has(day)}" aria-controls="day-${day}"
         aria-label="${t.everyoneFree(`${longDay(day)} ${shortDate(day)}`, spoken(shared))}">${label}
-        <span class="track" data-track="${weekday(day)}">${freeCounts(busy).filter((part) => part.count > 1).map((part) => bar(shade(part.count))(part.span)).join('')}</span></button>
+        <span class="track" data-track="${weekday(day)}">${freeCounts(busy).filter((part) => part.count > 1).map((part) => bar(shade(part.count))(part.span)).join('')}${liked}</span></button>
       <div class="each" id="day-${day}"><ul>${busy.map((own, who) => `<li class="row"><small>${nameTag(who)}</small>
         <span class="track" data-track="${weekday(day)}-${who}" role="img" aria-label="${t.freeAt(spoken(freeSpans(own)))}">${lane(who, day, own)}</span></li>`).join('')}</ul></div></li>`
   })
@@ -502,7 +512,7 @@ function renderExport(e: Export): void {
       <i class="box">${tickIcon}</i><span><strong>${title}</strong><small>${text}</small></span>${side}</button>`
   const time = (w: Window, i: number) => check(
     timeKey(w),
-    `${longDay(w.day)} ${t.parts[describeWindow(w)]}`,
+    `${longDay(w.day)} ${t.parts[describeWindow(w, state.liking)]}`,
     `${shortDate(w.day)}${i ? '' : ` <em>${t.best}</em>`}`,
     `<span class="side">${timeRange([w.start, w.end])}<small>${t.duration(w.end - w.start)}</small></span>`,
   )
@@ -1663,6 +1673,14 @@ function act(button: HTMLElement): void {
       const open = !openDays.delete(day)
       if (open) openDays.add(day)
       return unfold(button.nextElementSibling as HTMLElement, () => button.setAttribute('aria-expanded', String(open)))
+    }
+    case 'liking': {
+      const liking = button.dataset.liking as Liking
+      if (liking === state.liking) return
+      sync()
+      state.liking = liking
+      redrawMain(app, null, persist)
+      return app.querySelector<HTMLElement>('.likings [aria-pressed="true"]')?.focus({ preventScroll: true })
     }
     case 'export':
       return openExport(Number(button.dataset.day))

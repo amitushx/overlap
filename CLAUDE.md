@@ -108,5 +108,8 @@ and `docs/development.md` which file does what.
   card opens it. Chosen over reading in the card itself, and over one pile for
   everyone. Names come from a rota as before, so one with several of the group still
   opens the list. Pasting works in the window, not on the main page.
+- Meeting hours (0.19.0): Any, Morning, Afternoon and Evening right above the best
+  time. Chosen over a field in the preferences, and over dragging exact hours. A
+  preference, not a filter. It starts on Evening, which ranks as before.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
