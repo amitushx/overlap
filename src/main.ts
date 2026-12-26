@@ -1,11 +1,13 @@
 import '@fontsource-variable/fredoka'
 import './style.css'
+import { version } from '../package.json'
 import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans, isUnclear, nearMisses, rankWindows, takenSpans, type NearMiss, type Span, type Window } from './overlap.ts'
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, sameName, tableNames, type TableText } from './parse.ts'
 import { redrawCard, redrawDay, redrawMain, redrawNames, redrawNote, unfold } from './motion.ts'
 import { fileName, weekOf, writeCalendar, type Entry } from './export.ts'
+import { isUnseen, newest, news, type News } from './news.ts'
 import { keepOffline, readerKept } from './offline.ts'
 import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
@@ -216,7 +218,14 @@ function mainScreen(): string {
     <div>${week}<section class="people" aria-label="${t.schedules}">${state.people.map((_, who) => personCard(who, page)).join('')}
       <button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button></section></div></div>
     <p class="privacy">${t.privacy}
-      <button class="quiet danger" data-act="deleteall">${t.deleteAll}</button></p>`
+      <button class="quiet danger" data-act="deleteall">${t.deleteAll}</button></p>
+    ${versionLine()}`
+}
+
+function versionLine(): string {
+  const unseen = isUnseen(state.seenNews)
+  return `<p class="version">${t.version(version)} <span aria-hidden="true">·</span>
+      <button class="quiet" data-act="news"${unseen ? ` aria-label="${t.newsUnseen}"` : ''}>${t.news}${unseen ? '<i class="dot"></i>' : ''}</button></p>`
 }
 
 function header(): string {
@@ -549,6 +558,41 @@ function download(name: string, file: Blob): void {
   link.click()
   // Safari still needs the address while it asks whether to download.
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
+
+// ---- What's new ----
+
+/** The versions shown before asking for all of them. */
+const RECENT = 5
+
+function newsItem({ version, date, text }: News): string {
+  const lines = text[language]
+  return `<li tabindex="-1"><h3>${version} <small>${shortDate(isoToDay(date)!)}</small></h3>${lines.map((line) => `<p>${line}</p>`).join('')}</li>`
+}
+
+function openNews(): void {
+  sheet.innerHTML = `<div class="sheet">
+    <div class="bar"><h2 id="sheet-title">${t.news}</h2><button class="quiet" data-act="close">${t.close}</button></div>
+    <ul class="news">${news.slice(0, RECENT).map(newsItem).join('')}</ul>
+    <button class="quiet allnews" data-act="allnews">${t.allVersions}</button>
+  </div>`
+  if (!sheet.open) sheet.showModal()
+  sheet.scrollTop = 0
+  if (!isUnseen(state.seenNews)) return
+  state.seenNews = newest
+  notice = saveState()
+  // The page is drawn again when the window closes.
+  app.querySelector('.dot')?.classList.add('seen')
+}
+
+function showAllNews(button: HTMLElement): void {
+  const list = sheet.querySelector('.news')!
+  const shown = list.children.length
+  list.insertAdjacentHTML('beforeend', news.slice(RECENT).map(newsItem).join(''))
+  const older = [...list.children].slice(shown) as HTMLElement[]
+  for (const item of older) item.classList.add('added')
+  button.remove()
+  older[0]?.focus({ preventScroll: true })
 }
 
 // ---- People ----
@@ -1374,6 +1418,10 @@ function act(button: HTMLElement): void {
       return void deleteSchedule(who)
     case 'deleteall':
       return void deleteEverything()
+    case 'news':
+      return openNews()
+    case 'allnews':
+      return showAllNews(button)
   }
   if (exporting) return actOnExport(exporting, button)
   if (rota && !d) return actOnRota(rota, button)

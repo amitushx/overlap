@@ -12,7 +12,8 @@ which file does what.
   `npm run smoke -- --safari`. Without them installed, both run in Docker with
   `mcr.microsoft.com/playwright`, at the version of `playwright-core`.
 - Every change gets a version in `package.json` and an entry in
-  `CHANGELOG.md`. CI checks that they match.
+  `CHANGELOG.md`. CI checks that they match. A change people would notice also gets
+  a short line in `src/news.ts`, in both languages.
 - **Merging to `main` publishes the live site.** Say so before merging.
   Approval to commit covers the commit only, not pushing or merging.
 - Test with made-up names and schedules. Real screenshots stay in
@@ -94,5 +95,8 @@ which file does what.
   "Work". Chosen over typing in the preview, and over a name for the file only.
 - License (0.16.2): MIT. Chosen over AGPL-3.0 and Apache-2.0. `public/licenses.txt`
   ships with the site and covers everything bundled.
+- Version and What's new (0.17.0): at the bottom, with a dot until What's new is
+  opened. Chosen over no dot, and over a version pill beside the name. No dot for
+  new visitors, or for versions with only developers' notes.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

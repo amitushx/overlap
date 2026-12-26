@@ -77,6 +77,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/tabs.ts` | Takes in what another open tab changed |
 | `src/pickers.ts` | The time, date and preference fields |
 | `src/motion.ts` | Moves what changes on screen |
+| `src/news.ts` | What's new in each version, in English and Hebrew |
 | `src/text.ts` | Every text on screen, in English and Hebrew |
 | `src/main.ts` | The interface |
 

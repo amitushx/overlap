@@ -1,4 +1,5 @@
 /** Everything the app remembers, kept in this browser's localStorage. */
+import { newest } from './news.ts'
 import { parseTable, sameName, tableNames, type TableText } from './parse.ts'
 import type { Day, Shift } from './schedule.ts'
 import type { Language } from './text.ts'
@@ -31,6 +32,8 @@ export interface State {
   buffer: number
   /** Chosen by the user. Without it, the browser's language decides. */
   language?: Language
+  /** The newest version whose news was opened. Missing when it was saved before 0.17.0. */
+  seenNews?: string
 }
 
 export const KEY = 'overlap:v1'
@@ -39,7 +42,8 @@ let seen: string | null = null
 
 export const MAX_PEOPLE = 6
 export const emptyPerson = (name = ''): Person => ({ name, weeks: [], shots: [] })
-export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], minLength: 120, buffer: 30 })
+/** Nothing is news to someone who is new. */
+export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], minLength: 120, buffer: 30, seenNews: newest })
 
 /** How a person was saved before 0.2.0: one week, and before 0.1.1 without its unread days. */
 export interface OldPerson {
@@ -105,7 +109,7 @@ export function load(): State {
     seen = localStorage.getItem(KEY)
     const saved = JSON.parse(seen ?? 'null')
     if (!Array.isArray(saved?.people) || saved.people.length < 2) return emptyState()
-    return { ...emptyState(), ...saved, people: findImages(saved.people.map(upgrade)) }
+    return { ...emptyState(), seenNews: undefined, ...saved, people: findImages(saved.people.map(upgrade)) }
   } catch {
     return emptyState()
   }

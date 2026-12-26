@@ -195,6 +195,15 @@ input, .pick { min-height: 44px; border: 1px solid var(--line); border-radius: 1
 .stack { display: grid; gap: 0.4rem; }
 .privacy { font-size: 0.875rem; color: var(--soft); }
 .privacy button { display: block; margin-inline-start: -0.5rem; }
+.version { margin-top: -1.6rem; font-size: 0.875rem; color: var(--soft); }
+.version button { padding-inline: 0.25rem; margin-inline-start: -0.25rem; }
+.dot { display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-start: 0.35rem; border-radius: 50%; background: var(--both); transition: scale 0.25s; }
+.dot.seen { scale: 0; }
+.news { display: grid; gap: 1.1rem; }
+.news h3 { font-variant-numeric: tabular-nums; }
+.news small { font-weight: 400; margin-inline-start: 0.3rem; }
+.news li:focus { outline: none; }
+.allnews { justify-self: start; margin-inline-start: -0.5rem; }
 .quiet.danger { color: var(--danger); }
 .primary.danger { background: var(--danger); color: var(--on-danger); }
 

@@ -2,6 +2,14 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.17.0 - 2026-12-26
+
+- The version is at the bottom of the page, beside "What's new", which lists what changed in each one. A dot shows when there's something you haven't seen.
+
+### For developers
+
+- `src/news.ts` holds the lines for "What's new", in English and Hebrew. A test checks that it has the same versions as this file.
+
 ## 0.16.2 - 2026-12-26
 
 ### For developers

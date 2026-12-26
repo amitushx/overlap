@@ -41,6 +41,11 @@ const en = {
   storageFull: 'This browser’s storage is full, so changes will be lost when you close the page.',
   privacy: 'Everything is read and kept on this device. Nothing is uploaded.',
   cancel: 'Cancel',
+  close: 'Close',
+  version: (version: string) => `Version ${version}`,
+  news: 'What’s new',
+  newsUnseen: 'What’s new, not opened yet',
+  allVersions: 'All versions',
 
   discardTitle: 'Discard your changes?',
   discard: 'Discard',
@@ -279,6 +284,11 @@ const he: Text = {
   storageFull: 'אין יותר מקום בדפדפן, ולכן השינויים יימחקו כשהדף ייסגר.',
   privacy: 'הכול נקרא ונשמר במכשיר הזה. שום דבר לא נשלח.',
   cancel: 'ביטול',
+  close: 'סגירה',
+  version: (version) => `גרסה ${version}`,
+  news: 'מה חדש',
+  newsUnseen: 'מה חדש, עוד לא נפתח',
+  allVersions: 'כל הגרסאות',
 
   discardTitle: 'לצאת בלי לשמור?',
   discard: 'לצאת בלי לשמור',
