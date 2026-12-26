@@ -103,10 +103,25 @@ function calendar(page) {
 async function upload(page, who, buffer) {
   const chooser = page.waitForEvent('filechooser')
   await page.click(`.person [data-act="sources"][data-who="${who}"]`)
-  await page.click('.source[data-act="upload"]')
-  await (await chooser).setFiles({ name: 'schedule.png', mimeType: 'image/png', buffer })
+  await page.click('.drop [data-act="upload"]')
+  await (await chooser).setFiles([buffer].flat().map((one, i) => ({ name: `schedule ${i + 1}.png`, mimeType: 'image/png', buffer: one })))
   await page.waitForSelector('#sheet .reading', { state: 'detached', timeout: 120_000 })
 }
+
+/** Holds files over something, then lets go. A paste happens at once. */
+const give = (page, kind, selector, files) =>
+  page.evaluate(({ kind, selector, files }) => {
+    const data = new DataTransfer()
+    for (const { name, type, bytes } of files) data.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], name, { type }))
+    const target = document.querySelector(selector)
+    const send = (event) => target.dispatchEvent(event)
+    if (kind === 'paste') return send(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    send(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }))
+    const lit = document.querySelector('.over')?.dataset.drop
+    send(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+    return lit
+  }, { kind, selector, files: files.map(({ buffer, name = 'picture.png', type = 'image/png' }) => ({ name, type, bytes: buffer.toString('base64') })) })
+const doneReading = (page) => page.waitForSelector('#sheet .reading', { state: 'detached', timeout: 120_000 })
 
 const saved = (page, who) =>
   page.evaluate((i) => JSON.parse(localStorage.getItem('overlap:v1')).people[i].weeks, who)
@@ -147,9 +162,9 @@ export async function smoke(page, url) {
   const offline = (off) => page.context().setOffline(off)
   await offline(true)
   await page.click('.person [data-act="sources"][data-who="0"]')
-  assert.equal(await page.textContent('.source:disabled small'), 'Needs a connection the first time')
+  assert.equal(await page.textContent('.drop.off small'), 'Needs a connection the first time')
   await offline(false)
-  await page.waitForSelector('.source[data-act="upload"]:enabled')
+  await page.waitForSelector('.drop [data-act="upload"]:enabled')
   await page.click('[data-act="close"]')
 
   // A picture without hours never opens a week, which would look free.
@@ -176,7 +191,61 @@ export async function smoke(page, url) {
   await page.click('[data-act="save"]')
   assert.deepEqual(shifts(await saved(page, 0)), [[[1, 9, 17], [2, 18, 21]], [[8, 10, 18], [10, 16, 23]]], 'added list')
 
-  await upload(page, 1, await rota(page))
+  // Several at once become one schedule. One that can't be read is marked, and doesn't stop the others.
+  await upload(page, 1, [
+    await list(page, [date(1), '09:00-17:00', date(2), '18:00-21:00']),
+    await list(page, ['Hello there']),
+    await list(page, [date(2), '18:00-21:00', date(3), '10:00-14:00']),
+  ])
+  assert.equal(await page.locator('.thumb.read').count(), 2)
+  assert.equal(await page.locator('.thumb.failed').count(), 1)
+  assert.match(await page.textContent('#sheet .notice'), /I couldn’t read screenshot 2/)
+  assert.match(await page.textContent('#sheet .shots ~ .hint'), /^3 shifts from 2 screenshots/)
+  assert.deepEqual(await page.locator('#sheet .shot summary').allTextContents(), ['Show screenshot 1', 'Show screenshot 3'], 'numbered as in the strip')
+  // Another one can be pasted. The same picture again is left out.
+  const more = await list(page, [date(4), '12:00-16:00'])
+  await give(page, 'paste', '#sheet .bar', [{ buffer: more }, { buffer: more }])
+  await page.waitForSelector('#sheet .reading')
+  await doneReading(page)
+  assert.equal(await page.locator('.thumb.read').count(), 3)
+  assert.match(await page.textContent('#sheet .notice'), /already here/)
+  assert.match(await page.textContent('#sheet .shots ~ .hint'), /^4 shifts from 3 screenshots/)
+  assert.equal((await saved(page, 1)).length, 0, 'nothing is saved before it is checked')
+  await page.click('[data-act="close"]')
+  await page.click('#question [value="yes"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+  assert.equal((await saved(page, 1)).length, 0)
+
+  // A file dropped the moment the window closes goes to the card, not to what was closed.
+  await give(page, 'drop', '.person[data-drop="1"] h2', [{ buffer: more }])
+  await page.waitForSelector('#sheet[open] .reading')
+  await doneReading(page)
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#question[open]')
+  const reopened = await page.evaluate(async () => {
+    const sheet = document.querySelector('#sheet')
+    document.querySelector('#question [value="yes"]').click()
+    for (let i = 0; i < 20 && sheet.open; i++) await Promise.resolve()
+    if (sheet.open) return 'still open'
+    const data = new DataTransfer()
+    data.items.add(new File(['notes'], 'notes.txt', { type: 'text/plain' }))
+    document.querySelector('.person[data-drop="0"]').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+    await new Promise((done) => setTimeout(done, 600))
+    return sheet.open && document.querySelector('#sheet-title').textContent
+  })
+  assert.equal(reopened, 'Add to Maya’s schedule')
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+
+  // Dropping on a card opens the window for that person. Other files are named and left out.
+  const lit = await give(page, 'drop', '.person[data-drop="1"] h2', [{ buffer: Buffer.from('notes'), name: 'notes.docx', type: 'application/msword' }])
+  assert.equal(lit, '1')
+  assert.match(await page.textContent('#sheet .notice'), /“notes.docx” was left out/)
+  await page.click('[data-act="close"]')
+  await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
+  await give(page, 'drop', '.person[data-drop="1"] h2', [{ buffer: await rota(page) }])
+  await page.waitForSelector('#sheet[open] .reading')
+  await doneReading(page)
   await page.click('[data-act="pick"][data-name="Robert"]')
   await page.click('[data-act="save"]')
   const robert = Array.from({ length: 9 }, (_, c) => (c % 2 ? [c, 15, 22] : [c, 9, 15]))
@@ -515,6 +584,13 @@ export async function smoke(page, url) {
   assert.deepEqual(shifts(await saved(page, 0)), [robert.slice(0, 7), robert.slice(7)], 'first from the list')
   assert.deepEqual(shifts(await saved(page, 1)), [daniel.slice(1, 7), daniel.slice(7)], 'second from the list')
   assert.equal((await saved(page, 2)).length, 0)
+  // Rotas and someone's own list can come together, and what they add is joined.
+  await upload(page, 2, [await rota(page), await list(page, [date(1), '18:00-21:00'])])
+  assert.equal(await page.textContent('#sheet-title'), 'Who’s in this rota?')
+  assert.deepEqual(await page.locator('.result .line small').allTextContents(), ['Nothing new', '9 shifts, 1 new', '1 shift'])
+  await page.click('[data-act="saverota"]')
+  assert.deepEqual(shifts(await saved(page, 2)), [[[1, 18, 21]]], 'own list beside a rota')
+  assert.deepEqual(shifts(await saved(page, 0)), [robert.slice(0, 7), robert.slice(7)], 'the others stay')
   const reached = (path) => page.evaluate((p) => fetch(p, { cache: 'no-store' }).then((r) => r.ok, () => false), path)
   assert.equal(await reached('./ocr/heb.traineddata.gz'), true, 'Hebrew is kept too')
   const known = problems.length

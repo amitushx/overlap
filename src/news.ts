@@ -11,6 +11,14 @@ export interface News {
 /** Newest first. A test checks that it matches the change log. */
 export const news: News[] = [
   {
+    version: '0.18.0',
+    date: '2026-12-27',
+    text: {
+      en: ['Add several screenshots at once, for one schedule.', 'Paste a screenshot, or drop it on someone’s card.'],
+      he: ['אפשר להוסיף כמה צילומי מסך בבת אחת, לסידור אחד.', 'אפשר להדביק צילום מסך, או לגרור אותו לכרטיס המתאים.'],
+    },
+  },
+  {
     version: '0.17.0',
     date: '2026-12-26',
     text: {
