@@ -117,7 +117,12 @@ export async function smoke(page, url) {
   const problems = []
   page.on('pageerror', (error) => problems.push(`Error on the page: ${error.message}`))
   page.on('console', (message) => message.type() === 'error' && problems.push(`Console: ${message.text()}`))
-  page.on('requestfailed', (request) => problems.push(`Failed to load: ${request.url()}`))
+  page.on('requestfailed', (request) => {
+    const reason = request.failure()?.errorText
+    // Chrome fetches the tab's icon in the background, and drops it when the page is reloaded first.
+    if (reason === 'net::ERR_ABORTED' && request.resourceType() === 'other' && request.url().endsWith('/icon.svg')) return
+    problems.push(`Failed to load: ${request.url()} (${reason})`)
+  })
   page.on('response', (r) => r.status() >= 400 && problems.push(`${r.status()} for ${r.url()}`))
   page.on('request', (request) => {
     const { protocol, origin } = new URL(request.url())
@@ -239,8 +244,10 @@ export async function smoke(page, url) {
   assert.equal(await page.textContent('.filename bdi'), 'Work.ics')
   await named.fill('Night shifts')
   assert.equal(await page.textContent('.titles [data-named="0"]'), 'Night shifts')
+  assert.equal(await page.textContent('.filename bdi'), 'Night shifts.ics')
   assert.deepEqual([...new Set(await calendarFile())], ['Night shifts, OPAQUE'])
-  assert.equal(fileNamed, 'Night shifts.ics')
+  // Some browsers save a space as an underscore.
+  assert.match(fileNamed, /^Night[ _]shifts\.ics$/)
   await page.click('[data-act="close"]')
   await page.waitForSelector('#sheet:not([open])', { state: 'attached' })
   await page.reload()
