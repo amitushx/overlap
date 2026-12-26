@@ -119,6 +119,13 @@ input, .pick { min-height: 44px; border: 1px solid var(--line); border-radius: 1
 .weeks button:disabled { opacity: 0.3; cursor: default; }
 .weeks .icon { width: 1.5rem; height: 1.5rem; scale: var(--way) 1; }
 
+.likings { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); padding: 3px; border-radius: 12px; background: var(--line); }
+.likings span { position: absolute; inset: 3px; }
+.likings i { position: absolute; inset-block: 0; width: 25%; border-radius: 9px; background: var(--card); }
+.likings button { position: relative; background: none; padding: 0.3rem 0; font-size: clamp(0.8rem, 3.9vw, 0.925rem); }
+.likings [aria-pressed='true'] { color: var(--action); }
+
+.best + .hint { margin-top: -0.9rem; }
 .hero { display: grid; gap: 0.6rem; padding-block: 0.75rem; }
 .best { background: var(--both); color: var(--on-both); border-radius: 18px; padding: 1.4rem 1.25rem 1.5rem; }
 .best .when { font-size: 1.2rem; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -146,6 +153,8 @@ input, .pick { min-height: 44px; border: 1px solid var(--line); border-radius: 1
 .n3 { --share: 19%; }
 .n4 { --share: 9%; }
 .swatch.both, .track .both { background: var(--both); }
+/* The hours people like to meet in, between two thin lines. */
+.track .liked { border-inline: 2px solid var(--action); opacity: 0.55; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.875rem; color: var(--soft); margin: 0.3rem 0 0.8rem; }
 .week .row { display: grid; grid-template-columns: 4rem 1fr; align-items: center; margin-bottom: 0.45rem; }
 .week button.row { width: 100%; min-height: 0; padding: 7px 0; margin-block: -7px calc(0.45rem - 7px); background: none; text-align: start; font-weight: inherit; }

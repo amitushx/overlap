@@ -265,11 +265,16 @@ export function redrawMain(root: HTMLElement, field: (() => HTMLElement | null) 
   })
   const rows = rowsOf(answer)
   const bars = barsOf(root)
+  const mark = () => root.querySelector<HTMLElement>('.likings i')
+  const markedAt = mark()?.style.insetInlineStart
+  const hadHint = !!answer?.querySelector(':scope > .hint')
   const people = [...root.querySelectorAll('.person')].map((card) => card.innerHTML)
   keepPlace(field, redraw)
   const after = answerOf(root)
   if (!answer || !after) return
   moveBars(root, bars)
+  const marked = mark()
+  if (marked && markedAt && markedAt !== marked.style.insetInlineStart) move(marked, [{ insetInlineStart: markedAt }, { insetInlineStart: marked.style.insetInlineStart }])
   ROLLS.forEach((selector, i) => {
     const element = root.querySelector<HTMLElement>(selector)
     const before = texts[i]
@@ -287,6 +292,8 @@ export function redrawMain(root: HTMLElement, field: (() => HTMLElement | null) 
     setTimeout(() => after.classList.remove('changing'), 240)
     return
   }
+  const hint = after.querySelector(':scope > .hint')
+  if (hint && !hadHint) appear(hint)
   const now = rowsOf(after)
   for (const [text, { row, top }] of rows) {
     if (now.has(text)) continue

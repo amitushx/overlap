@@ -1,4 +1,6 @@
 /** Every text on screen, in each language. Names arrive ready to use as HTML. */
+import type { Liking } from './overlap.ts'
+
 export type Language = 'en' | 'he'
 /** Whose schedule: a name, or null for a first person who has none yet. */
 type Owner = string | null
@@ -86,6 +88,13 @@ const en = {
   parts: {
     'all day': 'all day', morning: 'morning', daytime: 'daytime', afternoon: 'afternoon', evening: 'evening', 'late evening': 'late evening',
   } as Record<DayPart, string>,
+  whenToMeet: 'When you like to meet',
+  likings: { any: 'Any', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' } as Record<Liking, string>,
+  noneLiked: {
+    morning: 'No shared morning found, so this is the best of the rest.',
+    afternoon: 'No shared afternoon found, so this is the best of the rest.',
+    evening: 'No shared evening found, so this is the best of the rest.',
+  } as Record<Exclude<Liking, 'any'>, string>,
   weekOver: 'That week is over',
   seeNext: 'Use the arrow above to see the next one.',
   planNext: 'Add new screenshots to plan the next one.',
@@ -352,6 +361,13 @@ const he: Text = {
   bestTime: (people) => (people === 2 ? 'הזמן הכי טוב להיפגש' : `הזמן הכי טוב לכל ה-${people}`),
   parts: {
     'all day': 'כל היום', morning: 'בבוקר', daytime: 'במשך היום', afternoon: 'אחר הצהריים', evening: 'בערב', 'late evening': 'מאוחר בערב',
+  },
+  whenToMeet: 'מתי הכי נוח להיפגש',
+  likings: { any: 'לא משנה', morning: 'בוקר', afternoon: 'אחה״צ', evening: 'ערב' },
+  noneLiked: {
+    morning: 'לא נמצא בוקר משותף, אז זה הזמן הכי טוב מבין השאר.',
+    afternoon: 'לא נמצא זמן משותף אחר הצהריים, אז זה הזמן הכי טוב מבין השאר.',
+    evening: 'לא נמצא ערב משותף, אז זה הזמן הכי טוב מבין השאר.',
   },
   weekOver: 'השבוע הזה כבר עבר',
   seeNext: 'החץ למעלה מוביל לשבוע הבא.',

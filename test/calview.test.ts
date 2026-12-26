@@ -59,7 +59,7 @@ describe('a calendar week', () => {
   it('knows nothing about hours outside the picture', () => {
     const [w] = week().read()!.weeks
     expect(w!.hidden!.filter((s) => s.day === sunday).map((s) => [s.start / 60, s.end / 60])).toEqual([[0, 8], [18, 24]])
-    const options = { minLength: 60, buffer: 0 }
+    const options = { minLength: 60, buffer: 0, liking: 'evening' as const }
     expect(rankWindows([[w!], [w!]], sunday, options).every((x) => x.end <= 18 * 60)).toBe(true)
   })
   it('never calls a day free when something on it has no colour', () => {
@@ -111,7 +111,7 @@ describe('hours outside a screenshot', () => {
     expect(combineWeeks(seen([day(14, 24)]), free)[0]!.hidden).toBeUndefined()
   })
   it('don’t make someone busy in "almost everyone"', () => {
-    const options = { minLength: 60, buffer: 0 }
+    const options = { minLength: 60, buffer: 0, liking: 'evening' as const }
     expect(nearMisses([free, free, seen([day(0, 24)])], sunday, options)).toEqual([])
     const working = seen([day(18, 24)], [day(9, 18)])
     expect(nearMisses([free, free, working], sunday, options)).toMatchObject([{ without: 2, start: 540, end: 1080 }])

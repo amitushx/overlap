@@ -11,6 +11,14 @@ export interface News {
 /** Newest first. A test checks that it matches the change log. */
 export const news: News[] = [
   {
+    version: '0.19.0',
+    date: '2026-12-27',
+    text: {
+      en: ['Choose when you like to meet: mornings, afternoons or evenings. It’s right above the best time.'],
+      he: ['אפשר לבחור מתי הכי נוח להיפגש: בבוקר, אחר הצהריים או בערב. הבחירה נמצאת ממש מעל הזמן הכי טוב.'],
+    },
+  },
+  {
     version: '0.18.0',
     date: '2026-12-27',
     text: {

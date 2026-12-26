@@ -1,5 +1,6 @@
 /** Everything the app remembers, kept in this browser's localStorage. */
 import { newest } from './news.ts'
+import type { Liking } from './overlap.ts'
 import { parseTable, sameName, tableNames, type TableText } from './parse.ts'
 import type { Day, Shift } from './schedule.ts'
 import type { Language } from './text.ts'
@@ -30,6 +31,8 @@ export interface State {
   people: Person[]
   minLength: number
   buffer: number
+  /** Evenings when it was saved before 0.19.0, which is how times were ranked then. */
+  liking: Liking
   /** Chosen by the user. Without it, the browser's language decides. */
   language?: Language
   /** The newest version whose news was opened. Missing when it was saved before 0.17.0. */
@@ -43,7 +46,7 @@ let seen: string | null = null
 export const MAX_PEOPLE = 6
 export const emptyPerson = (name = ''): Person => ({ name, weeks: [], shots: [] })
 /** Nothing is news to someone who is new. */
-export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], minLength: 120, buffer: 30, seenNews: newest })
+export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], minLength: 120, buffer: 30, liking: 'evening', seenNews: newest })
 
 /** How a person was saved before 0.2.0: one week, and before 0.1.1 without its unread days. */
 export interface OldPerson {

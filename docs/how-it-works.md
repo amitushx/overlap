@@ -16,7 +16,8 @@ Photos taken at an angle and tables without grid lines are not supported.
 ## How it ranks times
 
 - It looks between 09:00 and midnight.
-- An hour between 18:00 and 23:00 counts four times as much as an afternoon hour.
+- You choose when you like to meet: any time, morning (09:00 to 12:00), afternoon (12:00 to 18:00) or evening (18:00 to 23:00). It starts on evening. The hours you choose come first and the others are still listed, with a line saying so when nobody shares them.
+- For evenings, an hour between 18:00 and 23:00 counts four times as much as an afternoon hour. For mornings and afternoons, the time with the most of those hours comes first. For any time, the longest does.
 - Travel time (30 minutes by default) is kept clear on both sides of each shift.
 - After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
 - Every week in a screenshot is kept, and arrows move between them. A new screenshot adds to what's there without repeating the same hours, or replaces the days it covers if you choose.

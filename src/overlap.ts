@@ -3,11 +3,16 @@ import type { DayPart } from './text.ts'
 import { DAY_MINUTES, type Day, type Shift } from './schedule.ts'
 import { sharedDays, type Week } from './weeks.ts'
 
+/** The part of the day people like to meet in. */
+export type Liking = 'any' | 'morning' | 'afternoon' | 'evening'
+
 export interface Options {
   /** Shortest meeting worth suggesting, in minutes. */
   minLength: number
   /** Time kept clear on each side of a shift for travel, in minutes. */
   buffer: number
+  /** Puts these hours first, without leaving out the others. */
+  liking: Liking
   /** Leaves out anything before this moment. */
   now?: { day: Day; minute: number }
 }
@@ -35,7 +40,14 @@ export const EVENING_START = 18 * 60
 const REST = 8 * 60
 const LATE_UNTIL = 6 * 60
 
-/** Hours count more the closer they are to a proper evening together. */
+/** What each part of the day covers. */
+export const LIKED: Record<Exclude<Liking, 'any'>, Span> = {
+  morning: [DAY_START, 12 * 60],
+  afternoon: [12 * 60, EVENING_START],
+  evening: [EVENING_START, 23 * 60],
+}
+
+/** For people who like evenings, hours count more the closer they are to a proper one together. */
 const VALUE: { from: number; to: number; perMinute: number }[] = [
   { from: DAY_START, to: 12 * 60, perMinute: 0.5 },
   { from: 12 * 60, to: EVENING_START, perMinute: 1 },
@@ -79,11 +91,20 @@ export function freeSpans(busy: Span[], from = DAY_START, to = DAY_END): Span[] 
   return free
 }
 
-function score(start: number, end: number): number {
-  return VALUE.reduce(
-    (sum, v) => sum + Math.max(0, Math.min(end, v.to) - Math.max(start, v.from)) * v.perMinute,
-    0,
-  )
+const within = (start: number, end: number, [from, to]: Span) => Math.max(0, Math.min(end, to) - Math.max(start, from))
+
+function score(start: number, end: number, liking: Liking): number {
+  if (liking === 'any') return end - start
+  if (liking === 'evening') return VALUE.reduce((sum, v) => sum + within(start, end, [v.from, v.to]) * v.perMinute, 0)
+  // Any more of the liked hours wins. The whole length only settles a tie.
+  return within(start, end, LIKED[liking]) * DAY_MINUTES + end - start
+}
+
+/** Whether a time has enough of the liked hours to meet in them. After 23:00 is still evening. */
+export function suits({ start, end }: Pick<Window, 'start' | 'end'>, { liking, minLength }: Pick<Options, 'liking' | 'minLength'>): boolean {
+  if (liking === 'any') return true
+  const [from, to] = LIKED[liking]
+  return within(start, end, [from, liking === 'evening' ? DAY_END : to]) >= Math.min(minLength, 120)
 }
 
 /** Someone works this day but the hours are unknown, so it can't be suggested. */
@@ -104,7 +125,7 @@ function windowsFor(group: Week[][], everyone: Week[][], page: Day, options: Opt
       freeSpans([...group.flatMap((weeks) => takenSpans(weeks, day, options.buffer)), ...everyone.flatMap((weeks) => hiddenSpans(weeks, day))])
         .map(([start, end]): Span => [Math.max(start, earliest(day, options.now)), end])
         .filter(([start, end]) => end - start >= options.minLength)
-        .map(([start, end]) => ({ day, start, end, score: score(start, end) })),
+        .map(([start, end]) => ({ day, start, end, score: score(start, end, options.liking) })),
     )
 }
 
@@ -142,8 +163,10 @@ export function freeCounts(busy: Span[][]): { span: Span; count: number }[] {
   return parts
 }
 
-export function describeWindow({ start, end }: Pick<Window, 'start' | 'end'>): DayPart {
+/** A long time goes by the part of it people like, so a free morning and afternoon is a morning to those who asked for one. */
+export function describeWindow({ start, end }: Pick<Window, 'start' | 'end'>, liking: Liking): DayPart {
   if (start <= 10 * 60 && end >= 23 * 60) return 'all day'
+  if ((liking === 'morning' || liking === 'afternoon') && within(start, end, LIKED[liking]) >= 120) return liking
   if (end - Math.max(start, EVENING_START) >= 120) return start >= 21 * 60 ? 'late evening' : 'evening'
   if (start >= 20 * 60) return 'late evening'
   if (start >= 12 * 60) return 'afternoon'
