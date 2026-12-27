@@ -48,6 +48,11 @@ const en = {
   news: 'What’s new',
   newsUnseen: 'What’s new, not opened yet',
   allVersions: 'All versions',
+  checking: 'Checking…',
+  upToDate: 'Up to date',
+  updatedTo: (version: string) => `Updated to ${version}`,
+  noConnection: 'No connection',
+  checkFailed: 'I couldn’t check for a new version',
 
   discardTitle: 'Discard your changes?',
   discard: 'Discard',
@@ -345,6 +350,11 @@ const he: Text = {
   news: 'מה חדש',
   newsUnseen: 'מה חדש, עוד לא נפתח',
   allVersions: 'כל הגרסאות',
+  checking: 'בבדיקה…',
+  upToDate: 'הכול מעודכן',
+  updatedTo: (version) => `עודכן לגרסה ${version}`,
+  noConnection: 'אין חיבור',
+  checkFailed: 'לא הצלחתי לבדוק אם יש גרסה חדשה',
 
   discardTitle: 'לצאת בלי לשמור?',
   discard: 'לצאת בלי לשמור',
