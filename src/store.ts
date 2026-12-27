@@ -1,4 +1,5 @@
 /** Everything the app remembers, kept in this browser's localStorage. */
+import { allPeople, keepOpen, repair, type Group } from './groups.ts'
 import { newest } from './news.ts'
 import type { Liking } from './overlap.ts'
 import { parseTable, sameName, tableNames, type TableText } from './parse.ts'
@@ -18,6 +19,8 @@ export interface Shot {
 }
 
 export interface Person {
+  /** Tells which groups they are in. Missing until there is a second group. */
+  id?: number
   name: string
   /** In date order, never overlapping. */
   weeks: Week[]
@@ -27,11 +30,17 @@ export interface Person {
 }
 
 export interface State {
-  /** Between two and `MAX_PEOPLE`. */
+  /** Everyone in the open group: between two and `MAX_PEOPLE`. */
   people: Person[]
+  /** People who are only in other groups. */
+  others: Person[]
+  /** Every group, the open one too, or none while there is only one. `groups.ts` keeps them. */
+  groups: Group[]
+  /** The id of the open group. */
+  open: number
   minLength: number
   buffer: number
-  /** Evenings when it was saved before 0.19.0, which is how times were ranked then. */
+  /** Of the open group. Evenings when it was saved before 0.19.0, which is how times were ranked then. */
   liking: Liking
   /** Chosen by the user. Without it, the browser's language decides. */
   language?: Language
@@ -46,7 +55,7 @@ let seen: string | null = null
 export const MAX_PEOPLE = 6
 export const emptyPerson = (name = ''): Person => ({ name, weeks: [], shots: [] })
 /** Nothing is news to someone who is new. */
-export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], minLength: 120, buffer: 30, liking: 'evening', seenNews: newest })
+export const emptyState = (): State => ({ people: [emptyPerson(), emptyPerson()], others: [], groups: [], open: 1, minLength: 120, buffer: 30, liking: 'evening', seenNews: newest })
 
 /** How a person was saved before 0.2.0: one week, and before 0.1.1 without its unread days. */
 export interface OldPerson {
@@ -112,7 +121,12 @@ export function load(): State {
     seen = localStorage.getItem(KEY)
     const saved = JSON.parse(seen ?? 'null')
     if (!Array.isArray(saved?.people) || saved.people.length < 2) return emptyState()
-    return { ...emptyState(), seenNews: undefined, ...saved, people: findImages(saved.people.map(upgrade)) }
+    const state: State = { ...emptyState(), seenNews: undefined, ...saved }
+    const everyone = findImages([...saved.people.map(upgrade), ...state.others])
+    state.people = everyone.slice(0, saved.people.length)
+    state.others = everyone.slice(saved.people.length)
+    repair(state)
+    return state
   } catch {
     return emptyState()
   }
@@ -156,18 +170,22 @@ function oldestImage(people: Person[]): string | undefined {
  * Returns false when the browser still refused.
  */
 export function save(state: State): boolean {
-  const people = structuredClone(state.people)
+  if (state.groups.length) keepOpen(state)
+  const everyone = structuredClone(allPeople(state))
+  const count = state.people.length
   for (;;) {
     try {
-      const text = JSON.stringify({ ...state, people: shareImages(people) })
+      const shared = shareImages(everyone)
+      const text = JSON.stringify({ ...state, people: shared.slice(0, count), others: shared.slice(count) })
       localStorage.setItem(KEY, text)
       seen = text
-      state.people = people
+      state.people = everyone.slice(0, count)
+      state.others = everyone.slice(count)
       return true
     } catch {
-      const oldest = oldestImage(people)
+      const oldest = oldestImage(everyone)
       if (!oldest) return false
-      for (const shot of people.flatMap((p) => p.shots)) if (shot.image === oldest) delete shot.image
+      for (const shot of everyone.flatMap((p) => p.shots)) if (shot.image === oldest) delete shot.image
     }
   }
 }

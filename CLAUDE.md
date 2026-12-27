@@ -114,5 +114,9 @@ and `docs/development.md` which file does what.
 - Corrections (0.19.1): they belong to the name they were made for. Another spelling
   keeps them, and another person never gets them. What a name added later says is
   shown even when it repeats hours that were corrected.
+- Several groups (0.20.0): a menu beside the logo, shown only with two groups or
+  more. Chosen over a row of groups at the top, and over a first page listing them.
+  One schedule per person, shared by their groups. Own meeting hours for each group;
+  travel time is shared. Names are optional. Each tab stays in its own group.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.

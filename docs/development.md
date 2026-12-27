@@ -32,6 +32,7 @@ Merging to `main` runs the checks, publishes to GitHub Pages and tests the live 
 | `src/weeks.ts` | Splits, merges and pages through weeks |
 | `src/sw.js` | Keeps the app and the screenshot reader for offline use |
 | `src/offline.ts` | Checks what's already on the device |
+| `src/groups.ts` | Several groups that share people |
 | `src/store.ts` | Saves to `localStorage` |
 | `src/tabs.ts` | Takes in what another open tab changed |
 | `src/pickers.ts` | The time, date and preference fields |
