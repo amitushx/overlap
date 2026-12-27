@@ -5,8 +5,9 @@ import { DAY_END, DAY_START, describeWindow, freeCounts, freeSpans, hiddenSpans,
 import { calendarRange, parseCalendar } from './calendar.ts'
 import { readCalendarView, readEventList } from './calview.ts'
 import { parseList, parseTable, tableNames } from './parse.ts'
-import { redrawCard, redrawDay, redrawMain, redrawNames, redrawNote, unfold } from './motion.ts'
+import { closePopup, openPopup, redrawCard, redrawDay, redrawMain, redrawNames, redrawNote, unfold } from './motion.ts'
 import { correctionsIn, moveCorrection, movedBy, readCorrected, type Correction } from './corrections.ts'
+import { addGroup, allPeople, elsewhere, findOther, hasGroups, openGroup, removeGroup, setPeople, switchTo, type Group } from './groups.ts'
 import { allNames, gather, namesAmong, sortFiles, uniqueNames, weeksOf, type Reading } from './gather.ts'
 import { fileName, weekOf, writeCalendar, type Entry } from './export.ts'
 import { isUnseen, newest, news, type News } from './news.ts'
@@ -27,6 +28,11 @@ type Who = number
 /** The list of people being edited, before it is saved. */
 interface Setup {
   rows: Row[]
+  /** People who come along from other groups, by their position in `allPeople`. */
+  picked: number[]
+  /** What the group is called. */
+  group: string
+  isNew: boolean
   message: string
 }
 
@@ -127,7 +133,7 @@ let notice = ''
 let viewing: Day = today()
 
 function isBlank(): boolean {
-  return state.people.every((p) => !p.name && !p.weeks.length)
+  return !hasGroups(state) && state.people.every((p) => !p.name && !p.weeks.length)
 }
 
 // ---- Text helpers ----
@@ -252,7 +258,8 @@ function mainScreen(): string {
     ${ready ? weekNav('page', starts.map((s) => weekLabel(s)), index) : ''}
     <div class="turn columns"><div>${answer}</div>
     <div>${week}<section class="people" aria-label="${t.schedules}">${state.people.map((_, who) => personCard(who, page)).join('')}
-      <button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button></section></div></div>
+      <div><button class="quiet withicon" data-act="people">${plusIcon}${t.changePeople}</button>
+      ${hasGroups(state) ? '' : `<button class="quiet withicon" data-act="newgroup">${plusIcon}${t.newGroup}</button>`}</div></section></div></div>
     <p class="privacy">${t.privacy}
       <button class="quiet danger" data-act="deleteall">${t.deleteAll}</button></p>
     ${versionLine()}`
@@ -264,9 +271,57 @@ function versionLine(): string {
       <button class="quiet" data-act="news"${unseen ? ` aria-label="${t.newsUnseen}"` : ''}>${t.news}${unseen ? '<i class="dot"></i>' : ''}</button></p>`
 }
 
+/** What a group is called: its name, or everyone in it but the first, who is taken to be the user. */
+function groupName({ name, members }: Pick<Group, 'name' | 'members'>): string {
+  if (name) return `<bdi>${esc(name)}</bdi>`
+  return t.list(peopleIn(members).slice(1).map(({ name: own }, i) => `<bdi>${esc(own || t.unnamed(i + 1))}</bdi>`))
+}
+const peopleIn = (members: number[]) => members.flatMap((id) => allPeople(state).filter((p) => p.id === id))
+
+/** The name of the open group, which opens a menu with the others. */
+function groupSwitch(): string {
+  return `<div class="switch"><button type="button" data-act="groups" aria-expanded="false" aria-label="${t.groupOpen(groupName(openGroup(state)!)).replace(/<\/?bdi>/g, '')}"><span>${groupName(openGroup(state)!)}</span>${outline('M6 9l6 6l6-6')}</button></div>`
+}
+
+function openMenu(button: HTMLElement): void {
+  if (closeMenu()) return
+  const menu = document.createElement('div')
+  menu.className = 'popup menu'
+  menu.innerHTML = `${state.groups.map((group) => `<button type="button" data-act="group" data-group="${group.id}" aria-current="${group.id === state.open}"><strong>${groupName(group)}</strong>
+      <span class="who">${peopleIn(group.members).map(({ name }, i) => `<span><i class="swatch p${i}"></i><bdi>${esc(name || t.unnamed(i))}</bdi></span>`).join('')}</span></button>`).join('')}
+    <button type="button" class="withicon" data-act="newgroup">${plusIcon}${t.newGroup}</button>`
+  button.after(menu)
+  button.setAttribute('aria-expanded', 'true')
+  openPopup(menu)
+}
+
+/** Says whether it was open. */
+function closeMenu(refocus = false): boolean {
+  const button = app.querySelector<HTMLElement>('.switch > [aria-expanded="true"]')
+  if (!button) return false
+  button.setAttribute('aria-expanded', 'false')
+  const menu = button.nextElementSibling as HTMLElement
+  menu.inert = true
+  closePopup(menu, false)
+  if (refocus) button.focus({ preventScroll: true })
+  return true
+}
+
+/** Shows another group, sliding in from its side of the list. */
+function showGroup(id: number): void {
+  if (id === state.open) return void closeMenu(true)
+  const at = (group: number) => state.groups.findIndex((g) => g.id === group)
+  const side = at(id) > at(state.open) ? 'next' : 'back'
+  switchTo(state, id)
+  openDays.clear()
+  persist()
+  app.querySelector('.turn')?.classList.add(side)
+  app.querySelector<HTMLElement>('.switch button')?.focus({ preventScroll: true })
+}
+
 function header(): string {
   const other = otherLanguage(language)
-  return `<header><img src="./icon.svg" alt="" width="28" height="28"><span>Overlap</span>
+  return `<header><img src="./icon.svg" alt="" width="28" height="28">${hasGroups(state) && !setup ? groupSwitch() : '<span>Overlap</span>'}
     <button type="button" class="quiet" data-act="language" lang="${other}">${languageNames[other]}</button></header>`
 }
 
@@ -309,11 +364,12 @@ function personCard(who: Who, page: Day | undefined): string {
   const { weeks } = state.people[who]!
   const title = `<h2><i class="swatch p${who}"></i>${nameTag(who)}</h2>`
   const card = `<div class="person" data-drop="${who}" data-hint="${t.dropFor(ownerOf(who) && esc(nameOf(who)))}">`
-  if (page === undefined || !weeks.length) return `${card}${title}<p>${t.nothingYet}</p>${addButton(who)}</div>`
+  const shared = elsewhere(state, state.people[who]!).length ? `. ${t.alsoElsewhere}` : ''
+  if (page === undefined || !weeks.length) return `${card}${title}<p>${t.nothingYet}${shared}</p>${addButton(who)}</div>`
   const days = dayRange(page, WEEK_DAYS)
   const shifts = weeks.flatMap((w) => w.shifts).filter((s) => days.includes(s.day))
   return `${card}${title}
-    <p>${weekLabel(page)}, ${days.some((day) => isKnown(weeks, day)) ? counted(shifts) : t.notAddedYet}</p>
+    <p>${weekLabel(page)}, ${days.some((day) => isKnown(weeks, day)) ? counted(shifts) : t.notAddedYet}${shared}</p>
     <div class="actions">
       <button class="quiet" data-act="sources" data-who="${who}">${t.addMore}</button>
       <button class="quiet" data-act="edit" data-who="${who}">${t.checkOrEdit}</button>
@@ -645,29 +701,54 @@ function showAllNews(button: HTMLElement): void {
 // ---- People ----
 
 function openSetup(): Setup {
-  return { rows: state.people.map(({ name }, from) => ({ name, from })), message: '' }
+  return { rows: state.people.map(({ name }, from) => ({ name, from })), picked: [], group: hasGroups(state) ? openGroup(state)!.name : '', isNew: false, message: '' }
+}
+
+/** Starts with the one using the app, who is in all their groups, and a line for someone new. */
+const openNewGroup = (): Setup => ({ rows: [{ name: '' }], picked: [allPeople(state).indexOf(state.people[0]!)], group: '', isNew: true, message: '' })
+const newSetup = (s: Setup) => (s.isNew ? openNewGroup() : openSetup())
+/** Everyone who can come along from another group, by their position in `allPeople`. */
+const known = (s: Setup): number[] => allPeople(state).flatMap((_, i) => (s.isNew || i >= state.people.length ? [i] : []))
+const knownName = (i: number) => allPeople(state)[i]!.name || t.unnamed(i)
+/** People from other groups whose name was typed, rather than picked. */
+const typedKnown = (s: Setup): string[] => s.rows.flatMap((r) => {
+  const name = r.name.trim().toLowerCase()
+  const i = r.from === undefined && name ? known(s).find((k) => knownName(k).toLowerCase() === name) : undefined
+  return i === undefined || s.picked.includes(i) ? [] : [knownName(i)]
+})
+const bringsNote = (s: Setup): string => {
+  const names = typedKnown(s)
+  return names.length ? t.bringsSchedule(names.map((name) => `<bdi>${esc(name)}</bdi>`)) : ''
 }
 
 const hasWeeks = (from: Who | undefined) => from !== undefined && state.people[from]!.weeks.length > 0
 /** People with a schedule who are no longer in the list. */
-const dropped = (s: Setup): Who[] => state.people.flatMap((_, who) => (hasWeeks(who) && !s.rows.some((r) => r.from === who) ? [who] : []))
+const dropped = (s: Setup): Who[] => state.people.flatMap((_, who) => (!s.isNew && hasWeeks(who) && !elsewhere(state, state.people[who]!).length && !s.rows.some((r) => r.from === who) ? [who] : []))
 
 function renderSetup(s: Setup): void {
   const started = state.people.some((p) => p.name || p.weeks.length)
   const gone = dropped(s)
   const rows = s.rows.map(({ name }, i) => `<li>
-      <i class="swatch p${i}"></i><input data-row="${i}" value="${esc(name)}" placeholder="${t.name}" aria-label="${t.nameOf(i + 1)}" dir="auto" autocomplete="off" maxlength="40">
-      ${s.rows.length > 2 ? `<button type="button" class="quiet" data-act="droprow" data-row="${i}" aria-label="${t.removePerson(esc(name) || t.person(i + 1))}">${crossIcon}</button>` : ''}</li>`)
+      <i class="swatch p${i + (s.isNew ? s.picked.length : 0)}"></i><input data-row="${i}" value="${esc(name)}" placeholder="${t.name}" aria-label="${t.nameOf(i + 1)}" dir="auto" autocomplete="off" maxlength="40">
+      ${s.rows.length > (s.isNew ? 1 : 2) ? `<button type="button" class="quiet" data-act="droprow" data-row="${i}" aria-label="${t.removePerson(esc(name) || t.person(i + 1))}">${crossIcon}</button>` : ''}</li>`)
+  const others = known(s)
+  const chips = !others.length ? '' : `<fieldset class="names"><legend>${s.isNew ? t.alreadyHere : t.inOtherGroups}</legend>${others
+    .map((i) => `<button type="button" data-act="known" data-known="${i}" aria-pressed="${s.picked.includes(i)}"><bdi>${esc(knownName(i))}</bdi></button>`).join('')}</fieldset>`
+  const several = s.isNew || hasGroups(state)
   app.innerHTML = `
     ${header()}
     <form class="turn">
-      <section class="hero"><h1>${t.whoMeets}</h1><p>${t.whoMeetsText}</p></section>
-      <div><ul class="names-list">${rows.join('')}</ul>
-      ${s.rows.length < MAX_PEOPLE ? `<button type="button" class="quiet withicon" data-act="addrow">${plusIcon}${t.addPerson}</button>` : `<p class="hint">${t.upTo(MAX_PEOPLE)}</p>`}</div>
+      <section class="hero"><h1>${s.isNew ? t.whoInGroup : t.whoMeets}</h1><p>${s.isNew ? t.whoInGroupText : t.whoMeetsText}</p></section>
+      ${s.isNew ? chips : ''}
+      <div>${s.isNew ? `<h2 class="someone">${t.someoneNew}</h2>` : ''}<ul class="names-list">${rows.join('')}</ul><p class="hint" role="status" data-brings>${bringsNote(s)}</p>
+      ${s.rows.length + s.picked.length < MAX_PEOPLE ? `<button type="button" class="quiet withicon" data-act="addrow">${plusIcon}${t.addPerson}</button>` : `<p class="hint">${t.upTo(MAX_PEOPLE)}</p>`}</div>
+      ${s.isNew ? '' : chips}
+      ${several ? `<label class="stack"><strong>${t.groupName}</strong><input data-groupname value="${esc(s.group)}" dir="auto" autocomplete="off" maxlength="40"><small>${t.groupNameText}</small></label>` : ''}
       ${s.message ? `<p class="notice" role="alert">${esc(s.message)}</p>` : ''}
       ${gone.length ? `<p class="notice" role="status">${t.savingDeletes(gone.map(ownerOf))}</p>` : ''}
-      <div class="stack"><button class="primary" data-act="savepeople">${gone.length ? t.saveAndDelete(gone.length) : started ? t.save : t.continue}</button>
-      ${started ? `<button type="button" class="quiet" data-act="cancelpeople">${t.cancel}</button>` : ''}</div>
+      <div class="stack"><button class="primary" data-act="savepeople">${s.isNew ? t.createGroup : gone.length ? t.saveAndDelete(gone.length) : started ? t.save : t.continue}</button>
+      ${started ? `<button type="button" class="quiet" data-act="cancelpeople">${t.cancel}</button>` : ''}
+      ${several && !s.isNew ? `<button type="button" class="quiet danger" data-act="deletegroup">${t.deleteGroup}</button>` : ''}</div>
     </form>
     <p class="privacy">${t.namesStay}</p>`
 }
@@ -677,25 +758,57 @@ const focusRow = (i: number) => app.querySelector<HTMLInputElement>(`input[data-
 function savePeople(s: Setup): void {
   // An empty line is no one, unless a schedule would go with it.
   const rows = s.rows.map((r) => ({ ...r, name: r.name.trim() })).filter((r) => r.name || hasWeeks(r.from))
-  const names = rows.map((r) => r.name.toLowerCase())
-  const problem = rows.length < 2 ? t.needTwo
+  const picked = known(s).filter((i) => s.picked.includes(i))
+  const names = [...picked.map((i) => allPeople(state)[i]!.name.toLowerCase()), ...rows.map((r) => r.name.toLowerCase())]
+  // Someone else's name would mix up two people. A new line with it means that person.
+  const mixed = rows.find((r) => r.from !== undefined && r.name.toLowerCase() !== state.people[r.from]!.name.toLowerCase() && findOther(state, r.name))
+  const problem = names.length < 2 ? t.needTwo
     : names.includes('') ? t.needName
+    : mixed ? t.nameElsewhere(mixed.name)
     : new Set(names).size < names.length ? t.sameName
-    : rows.length > MAX_PEOPLE ? t.upTo(MAX_PEOPLE)
+    : names.length > MAX_PEOPLE ? t.upTo(MAX_PEOPLE)
     : ''
   if (problem) {
     s.message = problem
     renderSetup(s)
     return focusRow(Math.max(0, s.rows.findIndex((r) => !r.name.trim())))
   }
-  state.people = rows.map(({ name, from }) => (from === undefined ? emptyPerson(name) : { ...state.people[from]!, name }))
+  const everyoneKnown = allPeople(state)
+  const fromBefore = (name: string) => known(s).map((i) => everyoneKnown[i]!).find((p) => p.name.toLowerCase() === name.toLowerCase())
+  const typed = rows.map(({ name, from }) => (from === undefined ? (fromBefore(name) ?? emptyPerson(name)) : { ...state.people[from]!, name }))
+  const chosen = picked.map((i) => everyoneKnown[i]!)
+  const group = s.group.trim()
+  if (s.isNew) {
+    addGroup(state, [...chosen, ...typed], group)
+    openDays.clear()
+  } else {
+    setPeople(state, [...typed, ...chosen])
+    if (hasGroups(state)) openGroup(state)!.name = group
+  }
   notice = saveState()
   leaveSetup('next')
 }
 
 async function cancelPeople(s: Setup): Promise<void> {
-  const changed = JSON.stringify(s.rows) !== JSON.stringify(openSetup().rows)
-  if (!changed || (await askToDiscard(t.keepsPeople))) leaveSetup('back')
+  const changed = JSON.stringify({ ...s, message: '' }) !== JSON.stringify(newSetup(s))
+  if (!changed || (await askToDiscard(s.isNew ? t.notSavedYet : t.keepsPeople))) leaveSetup('back')
+}
+
+async function deleteGroup(): Promise<void> {
+  const stays = state.people.map((p) => elsewhere(state, p).length > 0)
+  const goes = state.people.flatMap((_, who) => (stays[who] ? [] : [nameTag(who)]))
+  const yes = await ask({
+    title: t.deleteGroupTitle(groupName(openGroup(state)!)),
+    text: t.deleteGroupText(goes, state.people.flatMap((_, who) => (stays[who] ? [nameTag(who)] : []))),
+    yes: t.deleteGroup,
+    no: t.keepIt,
+    deletes: true,
+  })
+  if (!yes) return
+  removeGroup(state)
+  openDays.clear()
+  notice = saveState()
+  leaveSetup('back')
 }
 
 function leaveSetup(side: 'next' | 'back'): void {
@@ -720,6 +833,14 @@ function actOnPeople(s: Setup, button: HTMLElement): void {
       for (const row of [...app.querySelectorAll('.names-list li')].slice(i)) row.classList.add('raised')
       return focusRow(Math.min(i, s.rows.length - 1))
     }
+    case 'known': {
+      const i = Number(button.dataset.known)
+      s.picked = s.picked.includes(i) ? s.picked.filter((other) => other !== i) : [...s.picked, i]
+      s.message = ''
+      return keepFocus(app, () => renderSetup(s))
+    }
+    case 'deletegroup':
+      return void deleteGroup()
     case 'savepeople':
       return savePeople(s)
     case 'cancelpeople':
@@ -849,17 +970,18 @@ async function closeSheet(): Promise<void> {
 }
 
 async function deleteSchedule(who: Who): Promise<void> {
-  const { name, weeks, shots } = state.people[who]!
+  const person = state.people[who]!
+  const { name, weeks, shots } = person
   const images = shots.filter((s) => s.image).length
   const yes = await ask({
     title: t.deleteScheduleTitle(ownerOf(who)),
-    text: t.deleteScheduleText(ownerOf(who), weeks.length, images),
+    text: `${t.deleteScheduleText(ownerOf(who), weeks.length, images)}${elsewhere(state, person).length ? ` ${t.goneElsewhere}` : ''}`,
     yes: t.deleteSchedule,
     no: t.keepIt,
     deletes: true,
   })
   if (!yes) return
-  state.people[who] = emptyPerson(name)
+  state.people[who] = { ...(person.id !== undefined && { id: person.id }), ...emptyPerson(name) }
   persist()
   shut()
   scrollTo({ top: 0 })
@@ -1496,9 +1618,13 @@ function sync(): boolean {
   if (!changedElsewhere()) return false
   const before = state.people
   const wasBlank = isBlank()
-  const untouched = setup && JSON.stringify(setup.rows) === JSON.stringify(openSetup().rows)
+  const untouched = setup && JSON.stringify({ ...setup, message: '' }) === JSON.stringify(newSetup(setup))
+  const [own, known] = [state.open, allPeople(state)]
   delete state.language
   Object.assign(state, load())
+  // Each tab stays in its own group.
+  if (state.groups.length) switchTo(state, own)
+  const moved = state.open !== own
   const places = follow(before, state.people)
   language = state.language ?? pickLanguage(navigator.languages)
   applyLanguage()
@@ -1523,8 +1649,15 @@ function sync(): boolean {
   else if (sheet.open && exporting) renderExport(exporting)
 
   if (!setup) setup = isBlank() ? { ...openSetup(), message: notice } : null
-  else if (untouched) setup = wasBlank && !isBlank() ? null : openSetup()
-  else setup = { rows: mergeRows(setup.rows, before, state.people), message: '' }
+  else if (untouched) setup = wasBlank && !isBlank() ? null : newSetup(setup)
+  // The group being changed is gone.
+  else if (moved && !setup.isNew) setup = null
+  else {
+    const all = allPeople(state)
+    const picked = setup.picked.flatMap((i) => all.flatMap((p, at) => (p.id !== undefined ? p.id === known[i]!.id : p.name === known[i]!.name) ? [at] : []))
+    setup = { ...setup, message: '', picked, rows: setup.isNew ? setup.rows : mergeRows(setup.rows, before, state.people) }
+    if (!setup.isNew) setup.picked = picked.filter((i) => i >= state.people.length)
+  }
   redrawInPlace()
   return true
 }
@@ -1703,8 +1836,13 @@ function act(button: HTMLElement): void {
     }
     case 'export':
       return openExport(Number(button.dataset.day))
+    case 'groups':
+      return openMenu(button)
+    case 'group':
+      return showGroup(Number(button.dataset.group))
+    case 'newgroup':
     case 'people':
-      setup = openSetup()
+      setup = button.dataset.act === 'people' ? openSetup() : openNewGroup()
       render()
       app.querySelector('.turn')?.classList.add('next')
       return scrollTo({ top: 0 })
@@ -1827,12 +1965,36 @@ document.addEventListener('click', (event) => {
   if (button && !sync()) act(button)
 })
 
+document.addEventListener('pointerdown', (event) => {
+  if (!(event.target as Element).closest('.switch')) closeMenu()
+})
+app.addEventListener('focusout', (event) => {
+  const to = event.relatedTarget as Element | null
+  if (to && !to.closest('.switch')) closeMenu()
+})
+app.addEventListener('keydown', (event) => {
+  const { key } = event
+  if (key === 'Escape' && closeMenu(true)) return event.preventDefault()
+  const menu = app.querySelector('.menu:not([inert])')
+  const step = { ArrowDown: 1, ArrowUp: -1 }[key]
+  if (!menu || !step) return
+  event.preventDefault()
+  const items = [...menu.querySelectorAll('button')]
+  const at = items.indexOf(document.activeElement as HTMLButtonElement)
+  items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length]!.focus()
+})
+
 // The names form is saved by its button, which Enter presses too.
 app.addEventListener('submit', (event) => event.preventDefault())
 
 app.addEventListener('input', (event) => {
   const input = event.target as HTMLInputElement
-  if (setup && input.dataset.row) setup.rows[Number(input.dataset.row)]!.name = input.value
+  if (setup && input.dataset.groupname !== undefined) setup.group = input.value
+  if (!setup || !input.dataset.row) return
+  setup.rows[Number(input.dataset.row)]!.name = input.value
+  const note = bringsNote(setup)
+  const line = app.querySelector('[data-brings]')!
+  if (line.innerHTML !== note) line.innerHTML = note
 })
 
 app.addEventListener('change', (event) => {

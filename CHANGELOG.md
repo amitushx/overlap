@@ -2,6 +2,19 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.20.0 - 2026-12-27
+
+- Keep several groups, and switch between them from the group's name at the top. Someone in more than one group has one schedule, and a change to it shows in all of them.
+- Each group has its own meeting hours. Travel time and the shortest time to meet are shared.
+- Naming a group is optional: without a name, it's called by its people.
+- Deleting a group says whose schedules go with it. People who are in another group stay.
+- With one group, only a "New group" button is new.
+
+### For developers
+
+- `src/groups.ts` has the rules. `state.people` is still the open group, and people who are only in others wait in `state.others`.
+- Each open tab stays in its own group.
+
 ## 0.19.1 - 2026-12-27
 
 - Tapping another spelling of a name keeps what you corrected: changed, added and removed shifts, days marked free, removed weeks and moved dates.

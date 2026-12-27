@@ -28,6 +28,10 @@ Photos taken at an angle and tables without grid lines are not supported.
 - In a group of three or more, it also lists times that suit everyone but one. The week view's colour gets stronger as more people are free; tap a day to see who.
 - A day whose hours couldn't be read is striped and never suggested until you add the hours or mark it free.
 
+## Several groups
+
+"New group" makes another group of two to six people. Those you already have bring their schedule with them, and typing the name of someone in another group means that same person. Everyone has one schedule, so changing or deleting it shows in all their groups. The group's name at the top opens a menu of the others. Each group has its own meeting hours, while travel time and the shortest time to meet are shared. Removing someone from a group, or deleting the group, deletes their schedule only if they are in no other.
+
 ## Adding to a calendar
 
 "Add to calendar" makes one .ics file from what you pick for the week on screen: the best time to begin with, other shared times, and anyone's schedule. The first person in the list is taken to be you, so only their shifts show as busy. Everything else is marked as free. Hours that couldn't be read are pointed out and aren't in the file. Your shifts are called "Work" and other people's "Rob: work", and you can type another name for each. It's kept for next time, and names the file when that schedule is the only thing picked. Apple and Outlook calendars open the file; Google Calendar imports it on a computer.

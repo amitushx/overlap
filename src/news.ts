@@ -11,6 +11,14 @@ export interface News {
 /** Newest first. A test checks that it matches the change log. */
 export const news: News[] = [
   {
+    version: '0.20.0',
+    date: '2026-12-27',
+    text: {
+      en: ['Keep several groups, and switch between them at the top. Someone in more than one group needs only one schedule.'],
+      he: ['אפשר לשמור כמה קבוצות ולעבור ביניהן למעלה. מי שבכמה קבוצות צריך רק סידור אחד.'],
+    },
+  },
+  {
     version: '0.19.1',
     date: '2026-12-27',
     text: {

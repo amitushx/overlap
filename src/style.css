@@ -65,8 +65,20 @@ main {
   display: grid;
   gap: 1.75rem;
 }
-header { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+header { min-width: 0; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
 header button { margin-inline-start: auto; }
+/* The open group, with a menu of the others. */
+.switch { position: relative; min-width: 0; }
+.switch > button { display: flex; align-items: center; gap: 0.3rem; max-width: 100%; margin: 0; padding: 0.4rem 0.7rem; background: var(--card); color: var(--action); }
+.switch > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch > button .icon { transition: rotate var(--move) var(--spring); }
+.switch > [aria-expanded='true'] .icon { rotate: 180deg; }
+header > [data-act='language'] { flex: none; }
+.menu { width: min(17rem, calc(100vw - 5.5rem)); max-height: 70dvh; overflow-y: auto; display: grid; gap: 2px; }
+.menu button { display: grid; gap: 0.15rem; margin: 0; padding: 0.55rem 0.7rem; background: none; text-align: start; overflow-wrap: anywhere; }
+.menu [aria-current='true'] { background: var(--page); color: var(--action); }
+.menu .who { display: flex; flex-wrap: wrap; gap: 0.1rem 0.8rem; font-size: 0.875rem; font-weight: 400; color: var(--soft); }
+.menu .withicon { display: flex; justify-self: stretch; color: var(--action); }
 [dir='rtl'] h1 { letter-spacing: normal; }
 h1 { font-size: clamp(2.1rem, 10.5vw, 3.1rem); line-height: 1.05; font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
 /* Heavier than this, Fredoka's letters clog. */
@@ -191,6 +203,8 @@ input, .pick { min-height: 44px; border: 1px solid var(--line); border-radius: 1
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
 .person .quiet:first-child { margin-inline-start: -0.5rem; }
 .withicon { justify-self: start; display: flex; align-items: center; gap: 0.35rem; }
+.someone { margin-bottom: 0.5rem; }
+[data-groupname] { width: 100%; min-width: 0; }
 .names-list { display: grid; gap: 0.6rem; margin-bottom: 0.6rem; }
 .names-list li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.3rem; }
 .names-list input { min-width: 0; text-align: left; }
@@ -282,7 +296,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .mark.bad { background: var(--warn); color: var(--warn-ink); }
 .thumb.plus { display: grid; place-items: center; padding: 0; background: none; box-shadow: none; border: 1.5px dashed var(--soft); color: var(--action); transition: scale var(--move) var(--spring), background-color 0.3s, border-color 0.3s; }
 .names { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
-.names legend { font-weight: 600; padding: 0; }
+.names legend { font-weight: 600; padding: 0 0 0.5rem; }
 .names p { width: 100%; color: var(--soft); }
 .names button { background: var(--card); border: 1px solid var(--line); }
 .names button[aria-pressed='true'] { background: var(--action); border-color: var(--action); color: var(--on-both); }
