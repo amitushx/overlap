@@ -121,6 +121,23 @@ const give = (page, kind, selector, files) =>
     send(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
     return lit
   }, { kind, selector, files: files.map(({ buffer, name = 'picture.png', type = 'image/png' }) => ({ name, type, bytes: buffer.toString('base64') })) })
+/** Drags a finger down the page. Safari's engine can't make real touches, so these only look like them. */
+const pull = (page, far, act = 'touchend') =>
+  page.evaluate(({ far, act }) => {
+    const send = (type, y) => {
+      const touches = type === act ? [] : [{ clientX: 200, clientY: y }]
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches })
+      document.querySelector('h1').dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    send('touchstart', 100)
+    const taken = [far / 4, far / 2, far].map((moved) => send('touchmove', 100 + moved)).every(Boolean)
+    send(act, 0)
+    return taken
+  }, { far, act })
+const pullSays = (page, text) => page.waitForFunction((t) => document.querySelector('#pull.said p')?.textContent === t, text)
+/** The page is back in its place, and can be pulled again. */
+const pullRests = (page) => page.waitForFunction(() => !document.querySelector('.released') && !document.querySelector('#app').style.transform)
 const doneReading = (page) => page.waitForSelector('#sheet .reading', { state: 'detached', timeout: 120_000 })
 
 const saved = (page, who) =>
@@ -160,8 +177,25 @@ export async function smoke(page, url) {
   // Offline, a screenshot can't be read until the reader has been used once.
   await page.waitForFunction(() => navigator.serviceWorker.controller)
   const offline = (off) => page.context().setOffline(off)
+  // Pulling the page down looks for a new version. A short pull or one upwards doesn't.
+  assert.equal(await pull(page, -200), false, 'scrolling is left alone')
+  assert.equal(await pull(page, 60), true)
+  assert.equal(await page.locator('#pull.checking').count(), 0)
+  await pullRests(page)
+  await pull(page, 300)
+  await page.waitForSelector('#pull.checking', { state: 'attached' })
+  await pullSays(page, 'Up to date')
+  assert.equal(await page.locator('#pull.good').count(), 1)
+  await pullRests(page)
   await offline(true)
+  const soFar = problems.length
+  await pull(page, 300)
+  await pullSays(page, 'No connection')
+  assert.equal(await page.locator('#pull.good').count(), 0)
+  await pullRests(page)
+  problems.length = soFar
   await page.click('.person [data-act="sources"][data-who="0"]')
+  assert.equal(await pull(page, 300), false, 'not under an open window')
   assert.equal(await page.textContent('.drop.off small'), 'Needs a connection the first time')
   await offline(false)
   await page.waitForSelector('.drop [data-act="upload"]:enabled')

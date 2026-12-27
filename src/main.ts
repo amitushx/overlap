@@ -11,8 +11,9 @@ import { addGroup, allPeople, elsewhere, findOther, hasGroups, openGroup, remove
 import { allNames, gather, namesAmong, sortFiles, uniqueNames, weeksOf, type Reading } from './gather.ts'
 import { fileName, weekOf, writeCalendar, type Entry } from './export.ts'
 import { isUnseen, newest, news, type News } from './news.ts'
-import { keepOffline, readerKept } from './offline.ts'
+import { findUpdate, keepOffline, readerKept } from './offline.ts'
 import { closePicker, dateField, listField, startPickers, timeField } from './pickers.ts'
+import { startPull, type Outcome } from './pull.ts'
 import { ReaderMissing, readSchedule, toStoredImage, type PageRead } from './reader.ts'
 import { clock, endsNextDay, fromDay, isoToDay, LONG_SHIFT, makeShift, typedTime, sameShift, sortShifts, sundayOf, today, weekday, type Day, type Shift } from './schedule.ts'
 import { changedElsewhere, clear, emptyPerson, emptyState, KEY, load, MAX_PEOPLE, save, type Person, type Shot } from './store.ts'
@@ -1586,10 +1587,13 @@ function dayList(d: Draft): string {
 /** The day it was when the page last looked. */
 let lastDay = today()
 
+/** Whether something is open that drawing again would disturb. */
+const isBusy = () => !!setup || sheet.open || question.open || !!app.querySelector('.popup')
+
 /** Draws the answer again once time has passed it by, for a page that stays open. */
 function refresh(): void {
   // Not under someone's hands: it tries again within a minute.
-  if (setup || sheet.open || question.open || app.querySelector('.popup')) return
+  if (isBusy()) return
   const day = today()
   if (day !== lastDay) {
     const { starts, index } = pages()
@@ -2148,8 +2152,44 @@ setInterval(catchUp, 60_000)
 addEventListener('online', () => void checkReader())
 addEventListener('offline', () => void checkReader())
 
+/** Set for the page to say, once it opened again, that it is a new version. Holds the one before. */
+const UPDATED = 'overlap:updated'
+
+/** Takes in what is new: from other tabs, the time of day, and a new version of the app. */
+async function pulled(): Promise<Outcome | null> {
+  catchUp()
+  try {
+    if ((await findUpdate()) === 'current') return { text: t.upToDate, good: true }
+  } catch (error) {
+    console.warn(error)
+    return { text: navigator.onLine ? t.checkFailed : t.noConnection, good: false }
+  }
+  // Opening again would lose what was started meanwhile, or what a full browser couldn't save. It can wait.
+  if (isBusy() || notice) return null
+  try {
+    sessionStorage.setItem(UPDATED, version)
+  } catch {
+    // Then it opens without saying so.
+  }
+  location.reload()
+  return new Promise(() => {})
+}
+
+const announce = startPull(app, document.querySelector<HTMLElement>('#pull')!, { ready: () => !isBusy(), checking: () => t.checking, refresh: pulled })
+
+function sayUpdated(): void {
+  try {
+    const before = sessionStorage.getItem(UPDATED)
+    sessionStorage.removeItem(UPDATED)
+    if (before) void announce({ text: before === version ? t.upToDate : t.updatedTo(version), good: true })
+  } catch {
+    // Nothing was kept, so there is nothing to say.
+  }
+}
+
 startPickers(() => t)
 applyLanguage()
 render()
 keepOffline()
+sayUpdated()
 void checkReader()

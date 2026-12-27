@@ -11,6 +11,14 @@ export interface News {
 /** Newest first. A test checks that it matches the change log. */
 export const news: News[] = [
   {
+    version: '0.21.0',
+    date: '2026-12-27',
+    text: {
+      en: ['Pull the page down to refresh it and get the newest version right away.'],
+      he: ['משיכה של הדף למטה מרעננת אותו ומביאה מיד את הגרסה החדשה.'],
+    },
+  },
+  {
     version: '0.20.0',
     date: '2026-12-27',
     text: {

@@ -2,6 +2,16 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.21.0 - 2026-12-27
+
+- Pull the page down to refresh it. The two halves of the logo slide together, and it says whether you have the newest version.
+- A new version opens right away, instead of the next time you open Overlap. Your schedules stay as they are.
+
+### For developers
+
+- `src/pull.ts` follows the finger, and `findUpdate` in `src/offline.ts` looks for a new version.
+- It doesn't work while something is being edited, and never reloads over unsaved work.
+
 ## 0.20.0 - 2026-12-27
 
 - Keep several groups, and switch between them from the group's name at the top. Someone in more than one group has one schedule, and a change to it shows in all of them.

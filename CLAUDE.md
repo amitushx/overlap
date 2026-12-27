@@ -118,5 +118,8 @@ and `docs/development.md` which file does what.
   more. Chosen over a row of groups at the top, and over a first page listing them.
   One schedule per person, shared by their groups. Own meeting hours for each group;
   travel time is shared. Names are optional. Each tab stays in its own group.
+- Pull to refresh (0.21.0): the logo's two halves slide together above the page.
+  Chosen over a floating button, and over a full-width bar with words. It looks for
+  a new version and opens it, by touch only, and not while something is edited.
 - When storage is full, the oldest screenshot images go first and the
   shifts stay.
