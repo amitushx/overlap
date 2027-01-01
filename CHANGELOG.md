@@ -2,6 +2,15 @@
 
 What changed for the people using Overlap. Internal changes are under "For developers".
 
+## 0.21.1 - 2027-01-01
+
+- Calendar screenshots with a 12-hour clock are read correctly when AM and PM are written only once: 1:00 after 12:00 is the afternoon.
+- A round button over a calendar is no longer taken for an event. The hours under it count as not in the screenshot.
+
+### For developers
+
+- Hours that could be night or afternoon, with nothing to tell them apart, aren't guessed.
+
 ## 0.21.0 - 2026-12-27
 
 - Pull the page down to refresh it. The two halves of the logo slide together, and it says whether you have the newest version.

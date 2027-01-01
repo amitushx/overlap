@@ -80,6 +80,33 @@ describe('a calendar week', () => {
     cal.fill(LEFT + WIDE + 1, cal.at(12.5) - 4, 9, 10, RED)
     expect(cal.found()).toEqual({ shifts: [], unread: [] })
   })
+  it('tells afternoon from morning when PM is written once, or never', () => {
+    // 8:00 to 12:00 and then 1:00 to 6:00, as calendars with a 12-hour clock write them.
+    const cal = week()
+    for (const w of cal.words) if (/:00/.test(w.text)) w.text = `${(parseInt(w.text) + 11) % 12 + 1}:00`
+    cal.event(1, 8.25, 9.5)
+    cal.event(3, 14, 15)
+    expect(cal.found()).toEqual({ shifts: [[1, 8.25, 9.5], [3, 14, 15]], unread: [] })
+    // Only the afternoon hours were read: PM below one settles it, and without it they aren't guessed.
+    // The lines above still place the morning's event.
+    const words = cal.words.filter((w) => !/^([89]|1[0-2]):00/.test(w.text))
+    expect(readCalendarView(words, cal.pixels, sunday)).toBeNull()
+    const pm = { text: 'PM', x0: 18, x1: 38, y0: cal.at(13) + 8, y1: cal.at(13) + 16 }
+    expect(readCalendarView([...words, pm], cal.pixels, sunday)!.weeks[0]!.shifts.map((s) => [s.day - sunday, s.start / 60, s.end / 60])).toEqual([[1, 8.25, 9.5], [3, 14, 15]])
+  })
+  it('leaves out a round button, and the hours under it', () => {
+    const cal = week()
+    const [x, y, r] = [LEFT + 5 * WIDE + 60, cal.at(16), 32]
+    for (let dy = -r; dy <= r; dy++) {
+      const half = Math.round(Math.sqrt(r * r - dy * dy))
+      cal.fill(x - half, y + dy, half * 2 + 1, 1, BLUE)
+    }
+    cal.fill(x - 2, y - 10, 4, 20, WHITE)
+    cal.event(4, 15, 17, RED)
+    expect(cal.found()).toEqual({ shifts: [[4, 15, 17]], unread: [] })
+    const inside = cal.read()!.weeks[0]!.hidden!.filter((s) => s.start >= 8 * 60 && s.end <= 18 * 60)
+    expect(inside).toEqual([{ day: sunday + 5, start: 15 * 60, end: 17 * 60 }])
+  })
   it('crosses a month, and says when it had to guess one', () => {
     const cal = week({ dates: [31, 1, 2, 3, 4, 5, 6], title: ['Jan', 'Feb'] })
     expect(cal.read()!.weeks[0]!.weekStart).toBe(toDay(2027, 1, 31))
