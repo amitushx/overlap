@@ -11,6 +11,14 @@ export interface News {
 /** Newest first. A test checks that it matches the change log. */
 export const news: News[] = [
   {
+    version: '0.21.1',
+    date: '2027-01-01',
+    text: {
+      en: ['Calendar screenshots with a 12-hour clock are read correctly.'],
+      he: ['צילומי מסך של יומן עם שעון של 12 שעות נקראים נכון.'],
+    },
+  },
+  {
     version: '0.21.0',
     date: '2026-12-27',
     text: {

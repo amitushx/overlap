@@ -52,29 +52,43 @@ const monthNumber = (day: Day) => fromDay(day).getUTCMonth() + 1
 // ---- Hours down the side ----
 
 interface HourLabel extends Word {
-  /** Hours it can stand for: midnight is both the start and the end of a day. */
+  /** Hours it can stand for: midnight is both the start and the end of a day, and 1:00 may be 1 PM. */
   hours: number[]
+  /** Nothing beside it tells morning from afternoon. */
+  vague?: boolean
+}
+
+const HALF = /^([ap])\.?m\.?$/i
+
+/** The AM or PM written after a label, or in small letters below it. */
+function halfOf(w: Word, words: Word[]): Word | undefined {
+  const beside = (s: Word) => s.x0 >= w.x1 - 2 && s.x0 - w.x1 < tall(w) * 1.5 && Math.abs(midY(s) - midY(w)) < tall(w) * 0.6
+  const below = (s: Word) => midX(s) > w.x0 && midX(s) < w.x1 && s.y0 >= w.y1 - 2 && s.y0 - w.y1 < tall(w) * 1.2
+  const halves = words.filter((s) => HALF.test(s.text))
+  return halves.find(beside) ?? halves.find(below)
 }
 
 /** Hour labels such as 09:00, 9 AM or Noon. Other times are left out. */
 function hourLabels(words: Word[]): HourLabel[] {
   return words.flatMap((w) => {
     if (/^noon$/i.test(w.text)) return [{ ...w, hours: [12] }]
-    let { text, x1 } = w
-    if (/^\d{1,2}$/.test(text)) {
-      const suffix = words.find((s) => /^[ap]\.?m\.?$/i.test(s.text) && s.x0 >= w.x1 - 2 && s.x0 - w.x1 < tall(w) * 1.5 && Math.abs(midY(s) - midY(w)) < tall(w) * 0.6)
-      if (!suffix) return []
-      text += suffix.text
-      x1 = suffix.x1
-    }
-    const m = /^(\d{1,2})(?:[:.]00)?\s*([ap])?\.?(?:m\.?)?$/i.exec(text)
-    if (!m || (!m[2] && !/[:.]00/.test(text))) return []
-    let hour = +m[1]!
-    if (m[2]) {
+    const m = /^(\d{1,2})([:.]00)?\s*([ap])?\.?(?:m\.?)?$/i.exec(w.text)
+    if (!m) return []
+    const beside = m[3] ? undefined : halfOf(w, words)
+    const half = (m[3] ?? beside?.text[0])?.toLowerCase()
+    if (!half && !m[2]) return []
+    const hour = +m[1]!
+    const x1 = Math.max(w.x1, beside?.x1 ?? 0)
+    if (half) {
       if (hour < 1 || hour > 12) return []
-      hour = (hour % 12) + (m[2].toLowerCase() === 'p' ? 12 : 0)
+      const from = (hour % 12) + (half === 'p' ? 12 : 0)
+      return [{ ...w, x1, hours: from === 0 ? [0, 24] : [from] }]
     }
-    return hour > 24 ? [] : [{ ...w, x1, hours: hour === 0 ? [0, 24] : [hour] }]
+    if (hour > 24) return []
+    if (hour === 0) return [{ ...w, hours: [0, 24] }]
+    // Many calendars write AM and PM only once, or never: 11:00, 12:00, 1:00.
+    if (hour <= 12) return [{ ...w, hours: hour === 12 ? [12, 0, 24] : [hour, hour + 12], vague: !w.text.startsWith('0') }]
+    return [{ ...w, hours: [hour] }]
   })
 }
 
@@ -90,7 +104,7 @@ interface Axis {
 
 /** Finds the column of labels that are evenly spaced, hour by hour. */
 function findAxis(words: Word[]): Axis | null {
-  const labels = hourLabels(words)
+  const labels = hourLabels(words).sort((a, b) => midY(a) - midY(b))
   let best: { label: HourLabel; hour: number }[] = []
   const aligned = (a: Word, b: Word) =>
     Math.min(Math.abs(a.x0 - b.x0), Math.abs(a.x1 - b.x1), Math.abs(midX(a) - midX(b))) < Math.max(tall(a), tall(b)) * 0.8
@@ -111,6 +125,8 @@ function findAxis(words: Word[]): Axis | null {
     }
   }
   if (best.length < 3) return null
+  // 1:00 to 6:00 and nothing more may be night or afternoon, and a guess could call busy hours free.
+  if (best.every((b) => b.label.vague) && Math.min(...best.map((b) => b.hour)) < 6 && Math.max(...best.map((b) => b.hour)) < 12) return null
   const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length
   const [hours, heights] = [mean(best.map((b) => b.hour)), mean(best.map((b) => midY(b.label)))]
   const hour =
@@ -207,6 +223,8 @@ class Picture {
   readonly width: number
   readonly height: number
   private readonly data: Pixels['data']
+  /** Buttons that float over the calendar. They hide what's under them. */
+  private buttons: Rect[] = []
   constructor(pixels: Pixels) {
     this.width = pixels.width
     this.height = pixels.height
@@ -262,15 +280,62 @@ class Picture {
     return [((key >> 10) & 31) * 8 + 4, ((key >> 5) & 31) * 8 + 4, (key & 31) * 8 + 4]
   }
 
-  /** The share of a row, between two columns, that is coloured in. Greys are shading, not events. */
-  coloured(y: number, x0: number, x1: number, [r, g, b]: [number, number, number]): number {
-    let hits = 0
-    for (let x = x0; x < x1; x++) {
-      const p = (y * this.width + x) * 4
-      const [red, green, blue] = [this.data[p]!, this.data[p + 1]!, this.data[p + 2]!]
-      const vivid = Math.max(red, green, blue) - Math.min(red, green, blue) >= 20
-      if (vivid && Math.abs(red - r) + Math.abs(green - g) + Math.abs(blue - b) >= 28) hits++
+  private isVivid(p: number, [r, g, b]: [number, number, number]): boolean {
+    const [red, green, blue] = [this.data[p]!, this.data[p + 1]!, this.data[p + 2]!]
+    return Math.max(red, green, blue) - Math.min(red, green, blue) >= 20 && Math.abs(red - r) + Math.abs(green - g) + Math.abs(blue - b) >= 28
+  }
+
+  private underButton(x: number, y: number): boolean {
+    return this.buttons.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
+  }
+
+  /**
+   * Finds round buttons, such as the one that adds an event or goes back to today, and leaves them out from here on.
+   * They are as tall as they are wide, in one flat colour, and much rounder than an event.
+   */
+  findButtons(top: number, ground: [number, number, number]): Rect[] {
+    const { width, height, data } = this
+    const side = Math.min(width, height)
+    /** Which shape each pixel belongs to, counted from 1. */
+    const shape = new Int32Array(width * height)
+    let id = 0
+    const found: Rect[] = []
+    const step = Math.max(4, Math.round(side * 0.03))
+    for (let sy = Math.max(0, Math.ceil(top)); sy < height; sy += step) {
+      for (let sx = 0; sx < width; sx += step) {
+        const seed = sy * width + sx
+        if (shape[seed] || !this.isVivid(seed * 4, ground)) continue
+        const alike = (i: number) => Math.abs(data[i * 4]! - data[seed * 4]!) + Math.abs(data[i * 4 + 1]! - data[seed * 4 + 1]!) + Math.abs(data[i * 4 + 2]! - data[seed * 4 + 2]!) < 40
+        let [x0, y0, x1, y1] = [sx, sy, sx, sy]
+        const filled = [seed]
+        shape[seed] = ++id
+        // The list grows while it is walked through.
+        for (const i of filled) {
+          const [x, y] = [i % width, Math.floor(i / width)]
+          ;[x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)]
+          for (const [next, inside] of [[i - 1, x > 0], [i + 1, x < width - 1], [i - width, y > 0], [i + width, y < height - 1]] as const) {
+            if (!inside || shape[next] || !alike(next)) continue
+            shape[next] = id
+            filled.push(next)
+          }
+        }
+        const [w, h] = [x1 - x0 + 1, y1 - y0 + 1]
+        if (Math.min(w, h) < side * 0.08 || Math.max(w, h) > side * 0.25 || Math.abs(w - h) > Math.max(w, h) * 0.08) continue
+        const inset = Math.round(w * 0.07)
+        const corners = [[x0 + inset, y0 + inset], [x1 - inset, y0 + inset], [x0 + inset, y1 - inset], [x1 - inset, y1 - inset]] as const
+        // What's left of the shape is mostly full, apart from its sign.
+        if (corners.some(([x, y]) => shape[y * width + x] === id) || filled.length < w * h * 0.55) continue
+        found.push({ x: x0 - 3, y: y0 - 3, w: w + 6, h: h + 6 })
+      }
     }
+    this.buttons = found
+    return found
+  }
+
+  /** The share of a row, between two columns, that is coloured in. Greys are shading, not events. */
+  coloured(y: number, x0: number, x1: number, ground: [number, number, number]): number {
+    let hits = 0
+    for (let x = x0; x < x1; x++) if (this.isVivid((y * this.width + x) * 4, ground) && !this.underButton(x, y)) hits++
     return hits / Math.max(1, x1 - x0)
   }
 
@@ -278,7 +343,7 @@ class Picture {
   ink(y: number, x0: number, x1: number, [r, g, b]: [number, number, number]): number {
     const ground = r * 0.3 + g * 0.59 + b * 0.11
     let hits = 0
-    for (let x = x0; x < x1; x++) if (Math.abs(this.light(x, y) - ground) > 55) hits++
+    for (let x = x0; x < x1; x++) if (Math.abs(this.light(x, y) - ground) > 55 && !this.underButton(x, y)) hits++
     return hits / Math.max(1, x1 - x0)
   }
 }
@@ -453,12 +518,21 @@ export function readCalendarView(words: Word[], pixels: Pixels, near: Day): Cale
   // The last hour has no label below it, only its line.
   const last = axis.last < 24 && picture.horizontalLine(yOf(axis.last + 1), left, right) > 0.4 ? axis.last + 1 : axis.last
 
+  const buttons = picture.findButtons(Math.max(headingEnd, yOf(axis.first)), ground)
+
   const week: Week = { weekStart: columns[0]!.day, days: columns.length, shifts: [], unclear: [], hidden: [] }
   for (const column of columns) {
     const { shifts, unread } = readColumn(column, picture, axis, headingEnd, ground)
     week.shifts.push(...shifts)
     if (unread) week.unclear.push(column.day)
     if (axis.first > 0) week.hidden!.push({ day: column.day, start: 0, end: axis.first * 60 })
+    for (const b of buttons) {
+      // An event beside a button still shows. One under it may not.
+      const covered = Math.min(column.x1, b.x + b.w) - Math.max(column.x0, b.x)
+      const quarter = (y: number, round: (n: number) => number) => round(((y - axis.top) / axis.hour) * 4) * 15
+      const [start, end] = [Math.max(axis.first * 60, quarter(b.y, Math.floor)), Math.min(last * 60, quarter(b.y + b.h, Math.ceil))]
+      if (covered > (column.x1 - column.x0) * 0.5 && start < end) week.hidden!.push({ day: column.day, start, end })
+    }
     if (last < 24) week.hidden!.push({ day: column.day, start: last * 60, end: DAY_MINUTES })
   }
   return { weeks: [week], guessedMonth: dated?.guessed ?? false }

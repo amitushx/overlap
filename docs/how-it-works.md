@@ -22,6 +22,7 @@ Photos taken at an angle and tables without grid lines are not supported.
 - After a shift that ends between midnight and 06:00, the next 8 hours are left for sleep.
 - Every week in a screenshot is kept, and arrows move between them. A new screenshot adds to what's there without repeating the same hours, or replaces the days it covers if you choose.
 - Hours outside a calendar screenshot are unknown, so they're striped and not suggested until another screenshot shows them or you say they're free.
+- A round button floating over a calendar hides what's under it, so those hours are unknown too.
 - A day of a calendar screenshot is left to check when it has grey, outlined or all-day events.
 - A week with nothing in a calendar file is left out, since it may not be filled in yet. An all-day event marked as busy fills the day.
 - Only days covered by every schedule are compared.
